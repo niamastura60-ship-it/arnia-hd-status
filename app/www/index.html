@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<title>ARNIA HD Status</title>
+<meta name="claude:search" content="Aplikasi mudah alih ARNIA HD Status untuk menajamkan, membersihkan dan membesarkan gambar serta video sebelum dimuat naik ke WhatsApp Status atau Instagram Stories. Pengguna memilih gambar atau video, melaras tetapan, membandingkan sebelum dan selepas, kemudian menyimpan atau berkongsi. Antara muka hitam dan emas. Photo and video enhancer, HD status maker.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c0b09">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="splash"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><g class="px"></g><path class="leg" d="M32 7h6l19 50h-9L32 15z"/><path class="bar" d="M34 40h11"/></svg><p>ARNIA <b>HD STATUS</b></p></div>
+<div id="app"><main id="view" tabindex="-1"></main><nav id="nav" aria-label="Menu utama"></nav></div>
+<div id="sheet" hidden></div><div id="toast" role="status" aria-live="polite"></div>
+<input id="fPhoto" type="file" accept="image/*" multiple hidden><input id="fVideo" type="file" accept="video/*" hidden>
+<script>
+{ // Jika aplikasi gagal bermula, tunjuk sebabnya dan bukan skrin kosong
+  const say = m => { if (window.arniaSiap) return; let e = document.getElementById('gagal'); if (!e) { e = document.createElement('p'); e.id = 'gagal'; e.style.cssText = 'font-size:16px;font-weight:400;max-width:300px;text-align:center;margin:0 20px'; document.getElementById('splash').append(e); } e.textContent = 'Aplikasi belum dapat dibuka di sini. Cuba buka pautan ini dalam Chrome atau Safari terkini. (' + m + ')'; };
+  addEventListener('error', e => say(e.message || 'fail tidak dapat dimuatkan: ' + (e.target.src || e.target.href || '').split('/').pop()), true);
+  addEventListener('unhandledrejection', e => say(String(e.reason && e.reason.message || e.reason)));
+  setTimeout(() => say('masa menunggu tamat'), 15000);
+}
+</script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

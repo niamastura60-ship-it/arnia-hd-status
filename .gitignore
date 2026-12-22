@@ -1,0 +1,7 @@
+node_modules/
+.env
+data/
+app/android/
+app/ios/
+.DS_Store
+server/realesrgan/

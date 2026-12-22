@@ -1,0 +1,1 @@
+{ "appId": "my.arnia.hdstatus", "appName": "ARNIA HD Status", "webDir": "www", "backgroundColor": "#0c0b09", "ios": { "contentInset": "never" }, "android": { "allowMixedContent": false } }

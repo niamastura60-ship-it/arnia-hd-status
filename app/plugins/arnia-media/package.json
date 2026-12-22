@@ -1,0 +1,1 @@
+{ "name": "arnia-media", "version": "0.1.0", "description": "Simpan ke galeri dan kongsi terus ke WhatsApp/Instagram", "main": "index.js", "files": ["android", "ios", "ArniaMedia.podspec", "index.js"], "license": "UNLICENSED", "peerDependencies": { "@capacitor/core": ">=7.0.0" }, "capacitor": { "ios": { "src": "ios" }, "android": { "src": "android" } } }

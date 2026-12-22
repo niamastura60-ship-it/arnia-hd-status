@@ -1,0 +1,11 @@
+{
+  "name": "arnia-hd-status", "version": "0.1.0", "private": true, "type": "module",
+  "scripts": {
+    "web": "npx --yes http-server www -p 5173 -c-1",
+    "native:add": "cap add android && cap add ios && node tools/setup-native.mjs",
+    "native:icons": "capacitor-assets generate --assetPath resources --iconBackgroundColor '#0c0b09' --iconBackgroundColorDark '#0c0b09' --splashBackgroundColor '#0c0b09' --splashBackgroundColorDark '#0c0b09'",
+    "sync": "cap sync"
+  },
+  "dependencies": { "@capacitor/android": "^7.0.0", "@capacitor/core": "^7.0.0", "@capacitor/filesystem": "^7.0.0", "@capacitor/ios": "^7.0.0", "arnia-media": "file:./plugins/arnia-media" },
+  "devDependencies": { "@capacitor/assets": "^3.0.5", "@capacitor/cli": "^7.0.0" }
+}
