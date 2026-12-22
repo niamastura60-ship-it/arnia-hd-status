@@ -1,5 +1,5 @@
 name: Bina ARNIA HD Status
-on: { push: {}, workflow_dispatch: {} }
+on: { push: { branches-ignore: [gh-pages] }, workflow_dispatch: {} }
 jobs:
   server:
     runs-on: ubuntu-latest
@@ -19,6 +19,15 @@ jobs:
         working-directory: app/android
       - uses: actions/upload-artifact@v4
         with: { name: arnia-hd-status-debug-apk, path: app/android/app/build/outputs/apk/debug/app-debug.apk }
+  webkit:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install && npm install --no-save playwright && npx playwright install --with-deps webkit
+      - run: node tools/uji-webkit.mjs
   emulator:
     needs: android
     runs-on: ubuntu-latest

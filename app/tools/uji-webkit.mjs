@@ -1,0 +1,11 @@
+// Uji aliran penuh dalam WebKit (enjin Safari) dengan profil iPhone.
+import { webkit, devices } from 'playwright'; import http from 'node:http'; import { readFile } from 'node:fs/promises'; import { extname } from 'node:path';
+const T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png', '.woff': 'font/woff', '.webmanifest': 'application/manifest+json' }, W = new URL('../www/', import.meta.url).pathname;
+const s = http.createServer(async (q, r) => { let u = q.url.split(/[?#]/)[0].replace('/arnia-hd-status/', ''); try { const b = await readFile(W + (u || 'index.html')); r.writeHead(200, { 'content-type': T[extname(u || '.html')] || 'text/plain' }); r.end(b); } catch { r.writeHead(404); r.end(); } }).listen(8124);
+const b = await webkit.launch(), c = await b.newContext({ ...devices['iPhone 14'] }), g = await c.newPage(); g.setDefaultTimeout(120000); let gagal = 0; g.on('pageerror', e => { gagal = 1; console.log('GAGAL ralat halaman', e.message); });
+await g.addInitScript(() => { window.kongsi = []; navigator.canShare = () => true; navigator.share = async d => { window.kongsi.push([d.files[0].name, d.files[0].type, d.files[0].size]); }; });
+await g.goto('http://localhost:8124/arnia-hd-status/?uji'); await g.waitForSelector('#splash', { state: 'hidden' }); console.log('LULUS bermula', b.version());
+console.log('INFO', JSON.stringify(await g.evaluate(async () => ({ VideoEncoder: typeof VideoEncoder, workerGL: typeof OffscreenCanvas }))));
+await g.click('text=Langkau'); await g.setInputFiles('#fPhoto', W + 'assets/contoh.jpg'); await g.waitForSelector('#est b'); await g.click('[data-a=run]'); await g.waitForSelector('main.s-hasil'); await g.waitForSelector('.cmp:not(.busy)'); console.log('LULUS proses gambar');
+await g.click('[data-go=eksport]'); await g.waitForTimeout(500); await g.click('[data-a=sv]'); await g.waitForTimeout(300); await g.click('[data-t=whatsapp]'); await g.waitForTimeout(300); const k = await g.evaluate(() => window.kongsi); const ok = k.length === 2 && k.every(x => x[1] === 'image/jpeg' && x[2] > 50000); console.log(ok ? 'LULUS' : 'GAGAL', 'simpan + kongsi', JSON.stringify(k), await g.innerText('.job small')); if (!ok) gagal = 1;
+await b.close(); s.close(); process.exit(gagal);

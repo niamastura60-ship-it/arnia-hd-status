@@ -72,8 +72,10 @@ export function layout(sw, sh, out) {
 
 export class Enhancer {
   constructor() {
-    this.canvas = typeof OffscreenCanvas !== 'undefined' && !Enhancer.forceDom ? new OffscreenCanvas(4, 4) : document.createElement('canvas');
-    const gl = this.gl = this.canvas.getContext('webgl2', { alpha: false, antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+    const opt = { alpha: false, antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' }; let gl = null;
+    if (typeof OffscreenCanvas !== 'undefined') { this.canvas = new OffscreenCanvas(4, 4); gl = this.canvas.getContext('webgl2', opt); }
+    if (!gl && typeof document !== 'undefined') { this.canvas = document.createElement('canvas'); gl = this.canvas.getContext('webgl2', opt); } // iOS 16
+    this.gl = gl;
     if (!gl) throw new Error('GPU_TIADA');
     if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw new Error('GPU_TIADA');
     this.maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE); this.pool = []; this.P = {};
