@@ -1,7 +1,8 @@
 // IndexedDB: kerja, fail (asal/hasil/thumb) dan checkpoint video. Boleh dipakai dari worker.
 let dbp;
 const open = () => dbp ||= new Promise((ok, no) => { const r = indexedDB.open('arnia-hd', 1); r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('jobs', { keyPath: 'id' }); d.createObjectStore('files'); d.createObjectStore('parts', { keyPath: ['job', 'seq'] }); }; r.onsuccess = () => { r.result.onclose = () => dbp = null; ok(r.result); }; r.onerror = () => no(r.error); r.onblocked = () => no(new Error('STORAN')); setTimeout(() => no(new Error('STORAN')), 4000); });
-const tx = async (s, m, f) => { const d = await open(); return new Promise((ok, no) => { const t = d.transaction(s, m); const q = f(...[].concat(s).map(n => t.objectStore(n))); t.oncomplete = () => ok(q?.result); t.onerror = t.onabort = () => no(t.error || new Error('STORAN')); }); };
+const tx = (s, m, f) => tx1(s, m, f).catch(e => { if (!['InvalidStateError', 'UnknownError', 'TransactionInactiveError'].includes(e?.name)) throw e; dbp = null; return tx1(s, m, f); }); // iOS kadang-kadang memutuskan IndexedDB
+const tx1 = async (s, m, f) => { const d = await open(); return new Promise((ok, no) => { const t = d.transaction(s, m); const q = f(...[].concat(s).map(n => t.objectStore(n))); t.oncomplete = () => ok(q?.result); t.onerror = t.onabort = () => no(t.error || new Error('STORAN')); }); };
 // Safari mod peribadi menolak Blob dalam IndexedDB, tetapi menerima ArrayBuffer
 const pack = async b => ({ ab: await b.arrayBuffer(), type: b.type }), unpack = v => v?.ab ? new Blob([v.ab], { type: v.type }) : v;
 const range = id => IDBKeyRange.bound([id, 0], [id, Infinity]);
