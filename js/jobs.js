@@ -2,7 +2,7 @@
 import { db } from './store.js'; import { prefs, savePrefs, addUsage } from './prefs.js'; import { wake } from './native.js'; import { cloudProcess } from './cloud.js';
 function host() { // worker jika boleh, jika tidak thread utama. sleep() menutup enjin dan memulangkan semua memori GPU kepada telefon
   let n = 0, w = null, direct = null, ready = null, pend = 0, tired = false; const cb = {};
-  const boot = () => ready ||= new Promise(ok => { const fall = async () => { w?.terminate(); w = null; direct = await import('./engine.js'); ok(); }; if (direct) return ok(); try { w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); const t = setTimeout(fall, 8000); w.onerror = () => { clearTimeout(t); fall(); }; w.onmessage = e => { const d = e.data; if (d.ready) { clearTimeout(t); return ok(); } if (d.tiada) { clearTimeout(t); return fall(); } const c = cb[d.n]; if (!c) return; if (d.prog) return c.prog?.(...d.prog); delete cb[d.n]; d.err ? c.no(Object.assign(new Error(d.err), { code: d.err })) : c.ok(d.r); }; } catch { fall(); } });
+  const boot = () => ready ||= new Promise(ok => { const fall = async () => { w?.terminate(); w = null; direct = await import('./engine.js'); ok(); }; if (direct) return ok(); try { w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); const t = setTimeout(fall, 8000); w.onerror = () => { clearTimeout(t); fall(); }; w.onmessage = e => { const d = e.data; if (d.ready) { clearTimeout(t); return ok(); } if (d.tiada) { clearTimeout(t); return fall(); } const c = cb[d.n]; if (!c) return; if (d.prog) return c.prog?.(...d.prog); delete cb[d.n]; d.err ? c.no(Object.assign(new Error(d.err), { code: d.err, detail: d.detail })) : c.ok(d.r); }; } catch { fall(); } });
   const rest = () => { if (!tired || pend) return; tired = false; if (direct) return direct.call('release', {}); if (w) { const x = w; w = null; ready = null; x.postMessage({ n: 0, op: 'release', args: {} }); setTimeout(() => x.terminate(), 300); } };
   const f = async (op, args, prog) => { tired = false; pend++; try { await boot(); if (direct) return await direct.call(op, args, prog); return await new Promise((ok, no) => { cb[++n] = { ok, no, prog }; w.postMessage({ n, op, args }); }); } finally { pend--; rest(); } };
   f.sleep = () => { tired = true; rest(); }; return f;
@@ -16,7 +16,7 @@ let recent = {}; // hasil terakhir dalam memori, tidak bergantung pada storan
 export const file = async (id, k) => k === 'out' && recent.id === id ? recent.blob : db.getFile(id + ':' + k);
 let warm; export const setWatermark = b => warm = b;
 export async function addJob(d) {
-  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6), j = { id, kind: d.kind, name: d.name, created: Date.now(), status: 'queued', settings: d.settings, out: d.out, start: d.start || 0, end: d.end || 0, cloud: !!d.cloud, origSize: d.blob.size, info: d.info, p: 0, label: 'Menunggu giliran' };
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6), j = { id, kind: d.kind, name: d.name, created: Date.now(), status: 'queued', settings: d.settings, out: d.out, start: d.start || 0, end: d.end || 0, cloud: !!d.cloud, mute: !!d.mute, origSize: d.blob.size, info: d.info, p: 0, label: 'Menunggu giliran' };
   const q = await navigator.storage?.estimate?.().catch(() => null); if (q && q.quota - q.usage < d.blob.size * 2 + 3e7) throw Object.assign(new Error(), { code: 'STORAN' });
   await db.putFile(id + ':orig', d.blob); await db.putJob(j); jobs.set(id, j); queue.push(id); pump(); return id;
 }
@@ -33,7 +33,7 @@ async function pump() {
     try {
       await work('uncancel', { id }); const orig = await file(id, 'orig'); let src = orig, s = j.settings; if (!orig) throw Object.assign(new Error(), { code: 'FAIL_HILANG' });
       if (j.cloud) { src = await file(id, 'cloud'); if (!src) { src = await cloudProcess({ blob: j.kind === 'photo' ? await shrink(orig) : orig, kind: j.kind, remote: j.remote, onRemote: r => { j.remote = r; return db.putJob(j); }, signal: ab.signal }, prog(0, 1)); await db.putFile(id + ':cloud', src); } s = { ...s, ai: false, denoise: 0, sharp: Math.round(s.sharp * .4) }; }
-      const t0 = performance.now(), r = await work(j.kind, { id, blob: src, audioBlob: j.cloud && j.kind === 'video' ? orig : null, settings: s, out: j.out, wm: warm, start: j.start, end: j.end }, prog(j.cloud ? .5 : 0, 1));
+      const t0 = performance.now(), r = await work(j.kind, { id, blob: src, audioBlob: j.cloud && j.kind === 'video' ? orig : null, settings: s, out: j.out, wm: warm, start: j.start, end: j.end, mute: j.mute }, prog(j.cloud ? .5 : 0, 1));
       recent = { id, blob: r.blob }; await db.putFile(id + ':out', r.blob); // hasil disimpan dahulu, barulah status ditukar
       if (j.kind === 'video' && r.frames - r.resumedFrom > 20) savePrefs({ speed: (performance.now() - t0) / (r.frames - r.resumedFrom) / (r.W * r.H) });
       if (r.ai) savePrefs({ aiSpeed: r.ai.ms / r.ai.px });
@@ -44,7 +44,7 @@ async function pump() {
       if (c === 'CHECKPOINT_BEZA') await db.delParts(id);
       // Sistem boleh merampas GPU/codec semasa skrin terkunci: tunggu kembali aktif, kemudian sambung dari checkpoint
       if (tries < 3 && !/^(VIDEO_|AUDIO_|GAMBAR_|FAIL_|STORAN|CLOUD|HAD|GPU_TIADA)/.test(c)) { j.label = 'Menyambung semula'; emit(j); if (document.hidden) await new Promise(r => document.addEventListener('visibilitychange', r, { once: true })); await new Promise(r => setTimeout(r, 600)); continue; }
-      j.status = 'failed'; j.error = c; break;
+      j.status = 'failed'; j.error = c; j.detail = e.detail; break;
     }
   }
   delete aborts[id]; await db.putJob(j).catch(() => { }); running = null; emit(j); if (queue.length) pump(); else { wake(false); work.sleep(); }
