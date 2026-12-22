@@ -2,8 +2,10 @@
 import { Enhancer, layout } from './gl.js';
 import { demux, mux, readSample, MediaError } from './mp4.js';
 import { db } from './store.js';
+import { Net } from './ai.js';
 let en; const cancelled = new Set();
 const gl = () => { if (en && en.gl.isContextLost()) en = null; return en ||= new Enhancer(); };
+let net, netBuf; const loadNet = async () => { const g = gl(); if (net?.gl === g.gl) return net; netBuf ||= await (async () => { const r = await fetch(new URL('../assets/ai.bin', import.meta.url)); if (!r.ok) throw new Error('AI_MODEL'); return r.arrayBuffer(); })(); return net = new Net(g.gl, netBuf); };
 const stop = id => { if (cancelled.has(id)) throw new MediaError('DIBATAL'); };
 const tick = () => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });
 
@@ -58,9 +60,10 @@ const ops = {
   async photo({ id, blob, settings, out, wm }, prog) {
     prog(.05, 'Membaca gambar'); const g = gl(), b = await bitmap(blob); stop(id); if (wm && !g.wm) g.setWatermark(wm);
     prog(.25, 'Menganalisis hingar dan cahaya'); const an = g.analyze(b); await tick(); stop(id);
-    prog(.45, 'Meningkatkan butiran'); const l = g.render(b, 0, out, merge(settings, an)); g.finish(); b.close(); await tick(); stop(id);
+    let pre = null, ai = null; if (settings.ai) { prog(.08, 'Menyediakan AI'); const t0 = performance.now(); try { const n = await loadNet(); const r = await g.aiPass(n, b, 0, out, async p => { prog(.1 + p * .65, 'AI sedang memulihkan butiran'); await tick(); stop(id); }); pre = r.tex; ai = { ms: performance.now() - t0, px: r.px }; } catch (e) { if (e.code === 'DIBATAL' || g.gl.isContextLost()) throw e; console.warn('AI', e); } }
+    const S = merge(settings, an); if (pre) S.sharp = Math.round(S.sharp * .5); prog(.76, 'Meningkatkan butiran'); const l = g.render(b, 0, out, S, null, pre); g.finish(); b.close(); await tick(); stop(id);
     prog(.8, 'Mengoptimumkan saiz fail'); let q = .95, o = await g.toBlob('image/jpeg', q); const cap = out.mode === 'status' ? 1.6e6 : 12e6; while (o.size > cap && q > .8) { q -= .04; stop(id); o = await g.toBlob('image/jpeg', q); }
-    prog(1, 'Siap'); return { blob: o, W: l.W, H: l.H, quality: Math.round(q * 100), noise: an.noise };
+    prog(1, 'Siap'); return { blob: o, W: l.W, H: l.H, quality: Math.round(q * 100), noise: an.noise, ai };
   },
   // Video: nyahkod -> enhance -> kod H.264, checkpoint setiap ~2 saat supaya boleh disambung
   async video({ id, blob, audioBlob, settings, out, wm, start, end }, prog) {

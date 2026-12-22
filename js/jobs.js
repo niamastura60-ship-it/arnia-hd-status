@@ -28,11 +28,12 @@ async function pump() {
   for (let tries = 0; ; tries++) {
     try {
       await work('uncancel', { id }); const orig = await file(id, 'orig'); let src = orig, s = j.settings; if (!orig) throw Object.assign(new Error(), { code: 'FAIL_HILANG' });
-      if (j.cloud) { src = await file(id, 'cloud'); if (!src) { src = await cloudProcess({ blob: j.kind === 'photo' ? await shrink(orig) : orig, kind: j.kind, remote: j.remote, onRemote: r => { j.remote = r; return db.putJob(j); }, signal: ab.signal }, prog(0, 1)); await db.putFile(id + ':cloud', src); } s = { ...s, denoise: 0, sharp: Math.round(s.sharp * .4) }; }
+      if (j.cloud) { src = await file(id, 'cloud'); if (!src) { src = await cloudProcess({ blob: j.kind === 'photo' ? await shrink(orig) : orig, kind: j.kind, remote: j.remote, onRemote: r => { j.remote = r; return db.putJob(j); }, signal: ab.signal }, prog(0, 1)); await db.putFile(id + ':cloud', src); } s = { ...s, ai: false, denoise: 0, sharp: Math.round(s.sharp * .4) }; }
       const t0 = performance.now(), r = await work(j.kind, { id, blob: src, audioBlob: j.cloud && j.kind === 'video' ? orig : null, settings: s, out: j.out, wm: warm, start: j.start, end: j.end }, prog(j.cloud ? .5 : 0, 1));
       await db.putFile(id + ':out', r.blob); // hasil disimpan dahulu, barulah status ditukar
       if (j.kind === 'video' && r.frames - r.resumedFrom > 20) savePrefs({ speed: (performance.now() - t0) / (r.frames - r.resumedFrom) / (r.W * r.H) });
-      j.result = { W: r.W, H: r.H, size: r.blob.size, audio: r.audio, duration: r.duration, quality: r.quality, fps: r.fps }; j.status = 'done'; j.p = 1; j.finished = Date.now(); await db.putJob(j); await db.delParts(id); await db.delFile(id + ':cloud'); if (!prefs.keepOrig) await db.delFile(id + ':orig'); addUsage(); break;
+      if (r.ai) savePrefs({ aiSpeed: r.ai.ms / r.ai.px });
+      j.result = { W: r.W, H: r.H, size: r.blob.size, ai: !!r.ai, audio: r.audio, duration: r.duration, quality: r.quality, fps: r.fps }; j.status = 'done'; j.p = 1; j.finished = Date.now(); await db.putJob(j); await db.delParts(id); await db.delFile(id + ':cloud'); if (!prefs.keepOrig) await db.delFile(id + ':orig'); addUsage(); break;
     } catch (e) {
       const c = e.code && typeof e.code === 'string' ? e.code : String(e.message || e);
       if (c === 'DIBATAL') { j.status = 'cancelled'; await db.delParts(id).catch(() => { }); break; }
