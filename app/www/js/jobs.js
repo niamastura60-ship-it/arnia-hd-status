@@ -1,8 +1,11 @@
 // Barisan kerja: satu demi satu, boleh batal, boleh sambung selepas aplikasi ditutup.
 import { db } from './store.js'; import { prefs, savePrefs, addUsage } from './prefs.js'; import { wake } from './native.js'; import { cloudProcess } from './cloud.js';
-function host() { // worker jika boleh, jika tidak thread utama
-  let n = 0, w = null, direct = null; const cb = {}; const ready = new Promise(ok => { const fall = async () => { w = null; direct = await import('./engine.js'); ok(); }; try { w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); const t = setTimeout(fall, 8000); w.onerror = () => { clearTimeout(t); fall(); }; w.onmessage = e => { const d = e.data; if (d.ready) { clearTimeout(t); return ok(); } if (d.tiada) { clearTimeout(t); w.terminate(); return fall(); } const c = cb[d.n]; if (!c) return; if (d.prog) return c.prog?.(...d.prog); delete cb[d.n]; d.err ? c.no(Object.assign(new Error(d.err), { code: d.err })) : c.ok(d.r); }; } catch { fall(); } });
-  return async (op, args, prog) => { await ready; if (direct) return direct.call(op, args, prog); return new Promise((ok, no) => { cb[++n] = { ok, no, prog }; w.postMessage({ n, op, args }); }); };
+function host() { // worker jika boleh, jika tidak thread utama. sleep() menutup enjin dan memulangkan semua memori GPU kepada telefon
+  let n = 0, w = null, direct = null, ready = null, pend = 0, tired = false; const cb = {};
+  const boot = () => ready ||= new Promise(ok => { const fall = async () => { w?.terminate(); w = null; direct = await import('./engine.js'); ok(); }; if (direct) return ok(); try { w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); const t = setTimeout(fall, 8000); w.onerror = () => { clearTimeout(t); fall(); }; w.onmessage = e => { const d = e.data; if (d.ready) { clearTimeout(t); return ok(); } if (d.tiada) { clearTimeout(t); return fall(); } const c = cb[d.n]; if (!c) return; if (d.prog) return c.prog?.(...d.prog); delete cb[d.n]; d.err ? c.no(Object.assign(new Error(d.err), { code: d.err })) : c.ok(d.r); }; } catch { fall(); } });
+  const rest = () => { if (!tired || pend) return; tired = false; if (direct) return direct.call('release', {}); if (w) { const x = w; w = null; ready = null; x.postMessage({ n: 0, op: 'release', args: {} }); setTimeout(() => x.terminate(), 300); } };
+  const f = async (op, args, prog) => { tired = false; pend++; try { await boot(); if (direct) return await direct.call(op, args, prog); return await new Promise((ok, no) => { cb[++n] = { ok, no, prog }; w.postMessage({ n, op, args }); }); } finally { pend--; rest(); } };
+  f.sleep = () => { tired = true; rest(); }; return f;
 }
 export const preview = host(), work = host();
 export const jobs = new Map(); const subs = new Set(); export const onJobs = f => (subs.add(f), () => subs.delete(f)); const emit = j => [...subs].forEach(f => f(j)); // salinan: pendengar boleh mendaftar semula semasa dipanggil
@@ -44,6 +47,6 @@ async function pump() {
       j.status = 'failed'; j.error = c; break;
     }
   }
-  delete aborts[id]; await db.putJob(j).catch(() => { }); running = null; emit(j); if (queue.length) pump(); else wake(false);
+  delete aborts[id]; await db.putJob(j).catch(() => { }); running = null; emit(j); if (queue.length) pump(); else { wake(false); work.sleep(); }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && running && prefs.wake) wake(true); });

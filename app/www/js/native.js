@@ -12,7 +12,7 @@ export async function saveMedia(blob, name) {
   if (isNative()) { const uri = await toCache(blob, name); try { await P('ArniaMedia').saveToGallery({ uri, mime: blob.type, name }); } finally { await clean(name); } return 'galeri'; }
   if (window.claude?.use) { dl ||= await window.claude.use('downloads'); if (!dl) throw Object.assign(new Error(), { code: 'TIADA_SIMPAN' }); await dl.save({ filename: name, data: blob }); return 'muat turun'; }
   // iPhone: helaian kongsi ialah satu-satunya jalan web ke aplikasi Foto ("Simpan Imej" / "Simpan Video")
-  if (isIOS()) { const f = blob instanceof File ? blob : new File([blob], name, { type: blob.type }); if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return 'ios'; } catch (e) { throw e.name === 'AbortError' ? Object.assign(new Error(), { code: 'DIBATAL' }) : e; } } }
+  if (isIOS()) { const f = blob instanceof File ? blob : new File([blob], name, { type: blob.type }); if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return 'ios'; } catch (e) { throw e.name === 'AbortError' ? Object.assign(new Error(), { code: 'DIBATAL' }) : e; } } throw Object.assign(new Error(), { code: 'TIADA_KONGSI' }); } // jangan guna <a download> di iPhone: ia boleh memuat semula aplikasi
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); return 'muat turun';
 }
 export async function shareMedia(blob, name, target) {

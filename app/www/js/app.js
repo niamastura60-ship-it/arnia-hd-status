@@ -1,6 +1,6 @@
 import { CONFIG, PLANS } from './config.js';
 import { prefs, savePrefs, DEV, plan, planId, usage, left } from './prefs.js';
-import { preview, jobs, initJobs, list, active, waiting, onJobs, addJob, resume, cancel, removeJob, clearAll, file, setWatermark } from './jobs.js';
+import { preview, work, jobs, initJobs, list, active, waiting, onJobs, addJob, resume, cancel, removeJob, clearAll, file, setWatermark } from './jobs.js';
 import { saveMedia, shareMedia, isNative, isIOS } from './native.js';
 import { checkCloud, cloudState, cloudUrl } from './cloud.js';
 import { initBilling, billingReady, offers, buy, restore } from './billing.js';
@@ -27,7 +27,7 @@ const go = (h, rep) => { if (location.hash === '#' + h) return render(); rep ? l
 const S = {}; const TABS = [['utama', 'Utama', ic.home], ['sejarah', 'Sejarah', ic.clock], ['premium', 'Premium', ic.star], ['tetapan', 'Tetapan', ic.gear]];
 function render() {
   off?.(); off = null; tok++; let h = location.hash.slice(1) || 'utama'; if (!prefs.onboarded) h = 'mula'; if (!S[h] || (['foto', 'video'].includes(h) && !D) || (['proses', 'hasil', 'eksport'].includes(h) && !jobs.get(cur))) h = 'utama';
-  V.className = 's-' + h; V.style.animation = 'none'; void V.offsetWidth; V.style.animation = ''; $('#nav').hidden = !TABS.some(t => t[0] === h);
+  if (['proses', 'hasil', 'eksport'].includes(h)) savePrefs({ cur }); V.className = 's-' + h; V.style.animation = 'none'; void V.offsetWidth; V.style.animation = ''; $('#nav').hidden = !TABS.some(t => t[0] === h);
   $('#nav').innerHTML = TABS.map(t => `<button data-go="${t[0]}" ${t[0] === h ? 'aria-current="page"' : ''}>${t[2]}${t[1]}</button>`).join(''); S[h](); scrollTo(0, 0);
 }
 const top = (t, right = '') => `<div class="top"><button class="ic" data-a="back" aria-label="Kembali">${ic.back}</button><h1>${t}</h1>${right}</div>`;
@@ -127,7 +127,7 @@ S.proses = () => {
 };
 async function makeThumb(j) { try { if (await file(j.id, 'thumb')) return; const o = await file(j.id, 'out'), r = await preview('preview', { blob: o, key: j.id + 'th', kind: j.kind, t: 0, before: 1, settings: null, out: { mode: 'orig', maxEdge: 240 } }); const c = document.createElement('canvas'); c.width = r.bitmap.width; c.height = r.bitmap.height; c.getContext('2d').drawImage(r.bitmap, 0, 0); const b = await new Promise(k => c.toBlob(k, 'image/jpeg', .8)); if (jobs.has(j.id)) await db.putFile(j.id + ':thumb', b); if (/sejarah|utama/.test(V.className)) thumbs(); } catch { } }
 
-let urls = []; const url = b => { const u = URL.createObjectURL(b); urls.push(u); return u; };
+let pulih = null; let urls = []; const url = b => { const u = URL.createObjectURL(b); urls.push(u); return u; };
 S.hasil = async () => {
   const j = jobs.get(cur), t = tok, r = j.result, vid = j.kind === 'video'; urls.forEach(URL.revokeObjectURL); urls = [];
   V.innerHTML = `${top('Sebelum dan selepas')}<div><div class="cmp" id="c"></div></div>${vid ? `<label class="sl">Pilih saat<output id="to">0:00</output><input type="range" id="ts" min="0" max="${Math.max(.1, r.duration - .1)}" step="0.1" value="0"></label>` : ''}<p class="note">Seret garisan emas untuk membanding. Tekan 1× untuk zum dan periksa butiran.</p>${vid ? '<div class="fld"><h2>Main hasil</h2><video id="v" controls playsinline></video></div>' : ''}<div><button class="btn" data-go="eksport">Teruskan ke eksport</button><button class="btn txt" data-a="redo">Laras semula tetapan</button></div>`;
@@ -145,7 +145,7 @@ S.eksport = async () => {
   // Fail disalin ke memori SEBELUM butang ditekan: Safari hanya membenarkan menu kongsi terus daripada tekanan, dan boleh gagal senyap dengan fail dari storan
   const mime = vid ? 'video/mp4' : 'image/jpeg', say = (m, bad) => { const e = $('#xm'); if (t === tok && e) { e.textContent = m; e.hidden = !m; e.style.color = bad ? 'var(--bad)' : ''; } }; let out = null, orig = null, origN = '';
   const ready = v => { for (const b of V.querySelectorAll('[data-a=sv],[data-a=sh]')) b.disabled = !v; };
-  const prep = async () => { ready(false); say('Menyediakan fail…'); try { const b = await Promise.race([file(j.id, 'out'), new Promise((_, x) => setTimeout(() => x({ code: 'FAIL_LAMBAT' }), 20000))]); if (!b) throw { code: 'FAIL_HILANG' }; out = new File([await b.arrayBuffer()], fname(j), { type: mime }); if (t !== tok) return; ready(true); say(''); $('#xr').hidden = true; preview2(); } catch (e) { if (t !== tok) return; say(msg(e), 1); $('#xr').hidden = false; } };
+  const prep = async () => { ready(false); say('Menyediakan fail…'); try { const b = await Promise.race([file(j.id, 'out'), new Promise((_, x) => setTimeout(() => x({ code: 'FAIL_LAMBAT' }), 20000))]); if (!b) throw { code: 'FAIL_HILANG' }; out = new File([await b.arrayBuffer()], fname(j), { type: mime }); if (t !== tok) return; preview.sleep(); if (!active()) work.sleep(); ready(true); say(pulih === j.id ? 'iPhone memuat semula aplikasi, tetapi hasil anda selamat. Tekan sekali lagi.' : ''); pulih = null; $('#xr').hidden = true; preview2(); } catch (e) { if (t !== tok) return; say(msg(e), 1); $('#xr').hidden = false; } };
   const preview2 = () => { urls.forEach(URL.revokeObjectURL); urls = []; const u = url(out), box = $('#xp'); box.hidden = isNative(); box.innerHTML = vid ? `<h2>Cara lain</h2><p class="note">Jika menu tidak keluar, <a href="${u}" target="_blank" rel="noopener">buka fail video</a>, kemudian guna butang Share pada Safari.</p>` : `<h2>Cara lain</h2><p class="note">Jika menu tidak keluar, tekan lama pada gambar ini dan pilih Save to Photos atau Share.</p><img src="${u}" alt="Hasil siap untuk disimpan" style="width:100%;border-radius:18px;-webkit-touch-callout:default;-webkit-user-select:auto">`; };
   const act = async (f, done) => { say('Membuka…'); const t0 = performance.now(); try { say((await f()) === 'ios' ? '' : done || ''); } catch (e) { const quick = performance.now() - t0 < 900; if (e?.code === 'DIBATAL' && !quick) return say('Dibatalkan.'); say(e?.code === 'DIBATAL' ? 'Menu kongsi tidak dapat dibuka. Guna cara lain di bawah.' : ERR[e?.code] || (e?.name === 'InvalidStateError' ? 'Menu kongsi sebelum ini masih terbuka. Tutup aplikasi dan buka semula.' : e?.name === 'NotAllowedError' ? 'Telefon menyekat menu kongsi. Cuba tekan sekali lagi, atau guna cara lain di bawah.' : /declin|denied|cancel/i.test(e?.message) ? 'Dibatalkan.' : 'Tidak berjaya: ' + (e?.name || '') + ' ' + (e?.message || '') + '. Guna cara lain di bawah.'), 1); } };
   A.sv = () => out ? act(() => saveMedia(out, out.name), isNative() ? 'Disimpan ke galeri.' : 'Fail dihantar ke muat turun anda.') : prep(); A.sh = b => out ? act(() => shareMedia(out, out.name, b.dataset.t)) : prep(); A.xr = prep;
@@ -194,5 +194,5 @@ if (DEV) window.arnia = { jobs, A, S }; // hanya untuk ujian automatik
 
 $('#splash .px').innerHTML = px; $('#splash .bar').setAttribute('d', 'M27 40h15');
 const t0 = performance.now(); try { const cap = p => Promise.race([p, new Promise(r => setTimeout(r, 6000))]); await cap(Promise.all([initJobs(), initBilling(), document.fonts.ready])); setWatermark(await wmk()); navigator.storage?.persist?.().catch(() => { }); } catch (e) { toast(msg(e)); }
-window.arniaSiap = 1; $('#gagal')?.remove(); render(); persistent().then(k => k || toast('Paparan ini menyekat storan. Simpan hasil sebelum menutup halaman.')); setTimeout(() => { $('#splash').classList.add('off'); setTimeout(() => $('#splash').hidden = true, 400); }, Math.max(0, 1300 - (performance.now() - t0)));
+if (/^#(hasil|eksport|proses)$/.test(location.hash) && jobs.get(prefs.cur)) { cur = prefs.cur; if (location.hash === '#eksport') pulih = cur; if (jobs.get(cur).status !== 'done') location.replace('#proses'); } window.arniaSiap = 1; $('#gagal')?.remove(); render(); persistent().then(k => k || toast('Paparan ini menyekat storan. Simpan hasil sebelum menutup halaman.')); setTimeout(() => { $('#splash').classList.add('off'); setTimeout(() => $('#splash').hidden = true, 400); }, Math.max(0, 1300 - (performance.now() - t0)));
 if ('serviceWorker' in navigator && !isNative() && !window.claude && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });

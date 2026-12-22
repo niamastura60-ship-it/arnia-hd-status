@@ -100,6 +100,7 @@ export class Enhancer {
     g.texStorage2D(g.TEXTURE_2D, 1, f16 ? g.RGBA16F : g.RGBA8, w, h); this._par(f16 ? g.NEAREST : g.LINEAR); return { t, w, h, f16: !!f16 };
   }
   free(...a) { for (const t of a) if (t) this.pool.push(t); while (this.pool.length > 14) this.gl.deleteTexture(this.pool.shift().t); }
+  trim() { const g = this.gl; for (const t of this.pool.splice(0)) g.deleteTexture(t.t); g.bindTexture(g.TEXTURE_2D, this.src); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, 1, 1, 0, g.RGBA, g.UNSIGNED_BYTE, null); if (this._c2) this._c2.width = this._c2.height = 1; }
   run(n, tx, un, w, h, f16, toCanvas) {
     const g = this.gl, { p, u } = this.prog(n), out = toCanvas ? null : this.tex(w, h, f16);
     if (out) { g.bindFramebuffer(g.FRAMEBUFFER, this.fbo); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, out.t, 0); } else g.bindFramebuffer(g.FRAMEBUFFER, null);
