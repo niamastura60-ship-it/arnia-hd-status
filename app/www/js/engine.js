@@ -21,7 +21,9 @@ const snap = async () => { gl().finish(); return gl().canvas.transferToImageBitm
 async function decoderFor(m) {
   if (typeof VideoDecoder === 'undefined' || typeof VideoEncoder === 'undefined') throw new MediaError('VIDEO_PERANTI');
   const v = m.video, c = { codec: v.codec, codedWidth: v.w, codedHeight: v.h, ...(v.description && { description: v.description }) };
-  if (!(await VideoDecoder.isConfigSupported(c).catch(() => ({}))).supported) throw new MediaError('VIDEO_CODEC'); return c;
+  const tries = [c]; if (/^h(vc|ev)1/.test(v.codec)) for (const k of ['hvc1.2.4.L153.B0', 'hvc1.1.6.L153.B0']) tries.push({ ...c, codec: k });
+  for (const x of tries) if ((await VideoDecoder.isConfigSupported(x).catch(() => ({}))).supported) return x;
+  throw new MediaError('VIDEO_CODEC', `${v.type}, ${v.codec}, ${m.width}×${m.height}, ${Math.round(m.fps)} fps`);
 }
 const keyBefore = (v, t) => { let k = 0; for (let i = 0; i < v.n; i++) if (v.key[i] && v.sec(i) <= t + 1e-4) k = i; return k; };
 
@@ -29,14 +31,14 @@ async function frameAt(m, t) {
   const cfg = await decoderFor(m), v = m.video; let best = null, err; const d = new VideoDecoder({ output: f => { if (!best || (f.timestamp <= t * 1e6 + 500)) { best?.close(); best = f; } else f.close(); }, error: e => err = e });
   d.configure(cfg); const k = keyBefore(v, t);
   for (let i = k; i < v.n && !err; i++) { if (i > k && v.sec(i) > t + .3) break; d.decode(new EncodedVideoChunk({ type: v.key[i] ? 'key' : 'delta', timestamp: Math.round(v.sec(i) * 1e6), data: await readSample(m.blob, v, i) })); }
-  try { await d.flush(); } catch (e) { err ||= e; } if (d.state !== 'closed') d.close(); if (!best) throw new MediaError('VIDEO_ROSAK'); return best;
+  try { await d.flush(); } catch (e) { err ||= e; } if (d.state !== 'closed') d.close(); if (!best) throw new MediaError(err ? 'VIDEO_CODEC' : 'VIDEO_ROSAK', `${v.type}, ${v.codec}, ${m.width}×${m.height}, ${err?.message || 'tiada frame'}`); return best;
 }
 
 const pvs = []; // cache pratonton: 2 sumber terakhir, dikenal pasti dengan key
 async function source(blob, kind, t = 0, key) {
   let p = key && pvs.find(x => x.key === key); if (p && p.t === t) return p;
   if (kind === 'photo') { const img = await bitmap(blob, 2048); p = { img, rot: 0, info: { width: img.asal[0], height: img.asal[1] } }; }
-  else { const m = p?.m || await demux(blob), img = await frameAt(m, t); p = { m, img, rot: m.video.rot, info: { width: m.width, height: m.height, duration: m.duration, fps: m.fps, codec: m.video.codec, audio: m.audio ? (m.audio.entry ? m.audio.type : 'x') : null } }; }
+  else { const m = p?.m || await demux(blob), img = await frameAt(m, t); p = { m, img, rot: m.video.rot, info: { width: m.width, height: m.height, duration: m.duration, fps: m.fps, codec: m.video.codec, audio: m.audio ? (m.audio.entry ? m.audio.type : 'x') : null, audioType: m.audio?.type } }; }
   p.key = key; p.t = t; const i = pvs.findIndex(x => x.key === key); if (i >= 0) pvs.splice(i, 1)[0].img.close(); pvs.push(p); while (pvs.length > 2) pvs.shift().img.close();
   p.an = gl().analyze(p.img, p.rot); return p;
 }
@@ -66,9 +68,9 @@ const ops = {
     prog(1, 'Siap'); return { blob: o, W: l.W, H: l.H, quality: Math.round(q * 100), noise: an.noise, ai };
   },
   // Video: nyahkod -> enhance -> kod H.264, checkpoint setiap ~2 saat supaya boleh disambung
-  async video({ id, blob, audioBlob, settings, out, wm, start, end }, prog) {
+  async video({ id, blob, audioBlob, settings, out, wm, start, end, mute }, prog) {
     const m = await demux(blob), v = m.video, g = gl(); if (wm && !g.wm) g.setWatermark(wm); end = Math.min(end || m.duration, m.duration);
-    const am = audioBlob ? await demux(audioBlob) : m; if (am.audio && !am.audio.entry) throw new MediaError('AUDIO_FORMAT');
+    const am = audioBlob ? await demux(audioBlob) : m; if (mute) am.audio = null; if (am.audio && !am.audio.entry) throw new MediaError('AUDIO_FORMAT');
     const info = { width: m.width, height: m.height, fps: m.fps }, pl = videoPlan(info, out, start, end), lay = layout(m.width, m.height, out), cfg = await decoderFor(m), ecfg = await encoderCfg(lay.W, lay.H, pl.fps, pl.bitrate);
     const mid = await frameAt(m, (start + end) / 2), S = merge(settings, g.analyze(mid, v.rot)); mid.close();
     let parts = await db.parts(id); const last = parts.length ? parts[parts.length - 1].pts.at(-1) : -1; let desc = parts[0]?.desc || null, seq = parts.length, done = parts.reduce((a, p) => a + p.pts.length, 0); const done0 = done;
@@ -78,22 +80,23 @@ const ops = {
       encOut++; if (md?.decoderConfig?.description) { const x = md.decoderConfig.description, d = new Uint8Array(x.buffer ? x.buffer.slice(x.byteOffset, x.byteOffset + x.byteLength) : x.slice(0)); if (desc && (desc.length !== d.length || desc.some((b, i) => b !== d[i]))) return fail(new MediaError('CHECKPOINT_BEZA')); desc = d; }
       if (c.type === 'key') save(); const u = new Uint8Array(c.byteLength); c.copyTo(u); cur.push({ d: u, t: c.timestamp, k: c.type === 'key' ? 1 : 0 }); poke(); }, error: fail });
     enc.configure(ecfg); const dec = new VideoDecoder({ output: f => { queue.push(f); poke(); }, error: fail }); dec.configure(cfg);
-    const from = last >= 0 ? last / 1e6 : 0, k0 = keyBefore(v, start + from); let i = k0, next = last >= 0 ? last + 1 : 0, lastKey = -1e9, flushed = false, n = 0, over = false; const step = 1e6 / pl.fps, t0 = performance.now(); if (last >= 0) next = last + step * .6;
+    const from = last >= 0 ? last / 1e6 : 0, k0 = keyBefore(v, start + from); let i = k0, next = last >= 0 ? last + 1 : 0, lastKey = -1e9, flushed = false, n = 0, over = false; const step = 1e6 / pl.fps, thin = m.fps > pl.fps * 1.2, deep = m.width * m.height > 2.5e6 ? 3 : 6, slot = x => Math.floor(x / step + .25), t0 = performance.now(); let lastSlot = last >= 0 ? slot(last) : -1;
     prog(done / pl.frames, last >= 0 ? 'Menyambung dari checkpoint' : 'Meningkatkan video', null);
     try {
       for (;;) {
         stop(id); if (err) throw err;
-        while (!over && i < v.n && dec.decodeQueueSize < 6 && queue.length < 6) { if (v.sec(i) > end + 1) { i = v.n; break; } dec.decode(new EncodedVideoChunk({ type: v.key[i] ? 'key' : 'delta', timestamp: Math.round(v.sec(i) * 1e6), data: await readSample(blob, v, i) })); i++; }
+        while (!over && i < v.n && dec.decodeQueueSize < deep && queue.length < deep) { if (v.sec(i) > end + 1) { i = v.n; break; } dec.decode(new EncodedVideoChunk({ type: v.key[i] ? 'key' : 'delta', timestamp: Math.round(v.sec(i) * 1e6), data: await readSample(blob, v, i) })); i++; }
         if (i >= v.n && !flushed) { flushed = true; dec.flush().then(() => { flushed = 'ok'; poke(); }, fail); }
         const f = queue.shift();
         if (!f) { if (over || (flushed === 'ok' && !queue.length)) break; await wait(); continue; }
         const t = f.timestamp - Math.round(start * 1e6);
         if (f.timestamp >= end * 1e6) { f.close(); over = true; for (const q of queue) q.close(); queue = []; break; }
-        if (t < -500 || t < next - step * .5) { f.close(); continue; }
+        // Buang frame hanya bila sumber memang lebih laju (cth. 60 ke 30), ikut grid tetap supaya pergerakan rata
+        if (t < -500 || t < next || (thin && slot(Math.max(0, t)) <= lastSlot)) { f.close(); continue; }
         while (enc.encodeQueueSize > 3 && !err) await wait();
         const ts = Math.max(0, t); try { g.render(f, v.rot, out, S, lay); } finally { f.close(); } if (g.gl.isContextLost()) throw new Error('GPU_HILANG');
         const o = new VideoFrame(g.canvas, { timestamp: ts, duration: Math.round(step), alpha: 'discard' }), key = ts - lastKey >= 2e6; if (key) lastKey = ts; enc.encode(o, { keyFrame: key }); o.close(); encIn++;
-        next = Math.max(next + step, ts + step * .4); done++; n++; if (n % 3 === 0 || n < 3) { const el = (performance.now() - t0) / 1000; prog(Math.min(.98, done / pl.frames), 'Meningkatkan video', n > 5 ? el / n * Math.max(0, pl.frames - done) : null, { done, total: pl.frames }); } await tick();
+        next = ts + 1; lastSlot = slot(ts); done++; n++; if (n % 3 === 0 || n < 3) { const el = (performance.now() - t0) / 1000; prog(Math.min(.98, done / pl.frames), 'Meningkatkan video', n > 5 ? el / n * Math.max(0, pl.frames - done) : null, { done, total: pl.frames }); } await tick();
       }
       await enc.flush(); if (err) throw err; save(); await writes; if (err) throw err;
     } finally { for (const q of queue) try { q.close(); } catch { } for (const c of [dec, enc]) try { if (c.state !== 'closed') c.close(); } catch { } await writes.catch(() => { }); }
