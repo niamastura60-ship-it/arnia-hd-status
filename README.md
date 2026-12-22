@@ -2,6 +2,8 @@
 
 Aplikasi iOS dan Android untuk meningkatkan gambar dan video sebelum dimuat naik ke WhatsApp Status atau Instagram Stories. Pemilik: ARNIA DIGITAL.
 
+**Versi 1.0.0.** Web app iPhone: https://niamastura60-ship-it.github.io/arnia-hd-status/ (Safari > Share > Add to Home Screen, iOS 16.4 ke atas).
+
 ## Struktur
 
 | Folder | Isi |
@@ -47,6 +49,7 @@ iPhone memerlukan akaun Apple Developer untuk TestFlight/App Store. Versi minimu
 Capacitor 7: satu kod untuk iOS dan Android. Enjin menggunakan WebGL2 (GPU) dan WebCodecs (encoder video perkakasan telefon) dalam Web Worker, jadi UI tidak membeku.
 
 - **Upscale**: penapis super-resolusi terlatih, dipilih ikut arah tepi setiap piksel. Ini pembelajaran mesin klasik, bukan AI generatif. Ia tidak mencipta butiran yang tiada.
+- **AI gambar**: Real-ESRGAN `realesr-general-x4v3` (BSD-3-Clause) dijalankan terus pada GPU telefon oleh `js/ai.js`. Ditukar oleh `tools/tukar_model.py`; keluaran dibandingkan dengan PyTorch (beza purata bawah 0.1 daripada 255). Untuk gambar sahaja, bukan video.
 - **Denoise**: tahap automatik berdasarkan ukuran hingar dan petak mampatan JPEG/H.264.
 - **Audio**: disalin terus, tidak dikod semula.
 - **Ketahanan**: video disimpan setiap ~2 saat ke IndexedDB dan boleh disambung selepas aplikasi ditutup.
@@ -61,7 +64,7 @@ Diuji automatik dalam Chrome (tanpa GPU sebenar):
 - Batal, tutup aplikasi di tengah proses lalu sambung, fail rosak, format salah, had Free, tera air, batch, padam.
 - Aliran AI cloud penuh melalui server dengan penyedia ujian.
 
-**Belum diuji:** telefon iPhone/Android fizikal, plugin native (belum dikompil), API fal.ai sebenar, pembelian App Store/Google Play, video HEVC/HDR.
+**Belum diuji:** pelbagai model iPhone/Android fizikal, plugin iOS native, API fal.ai sebenar, pembelian App Store/Google Play, video HEVC/HDR.
 
 ### Senarai semak pada telefon sebenar
 
@@ -87,3 +90,7 @@ npm test && npm start
 ```
 
 Atau guna `Dockerfile`. Server mesti berada di belakang HTTPS. Dengan `AI_PROVIDER=none` tiada AI berjalan dan aplikasi memaparkannya sebagai tidak aktif.
+
+## Terbitkan kemas kini laman
+
+Laman iPhone dihidangkan daripada cabang `gh-pages`, yang mengandungi salinan `app/www`. Alat ujian (pelan Free/Premium, server AI) hanya muncul dengan `?uji` pada alamat.

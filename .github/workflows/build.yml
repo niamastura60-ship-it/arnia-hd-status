@@ -1,5 +1,5 @@
 name: Bina ARNIA HD Status
-on: { push: { branches-ignore: [gh-pages] }, workflow_dispatch: {} }
+on: { push: { branches: [main, binaan-awal] }, workflow_dispatch: {} }
 jobs:
   server:
     runs-on: ubuntu-latest

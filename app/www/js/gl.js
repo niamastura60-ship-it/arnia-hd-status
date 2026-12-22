@@ -48,6 +48,7 @@ const FS = {
  Yn=clamp((Yn-bp)/max(wp-bp,.2),0.,1.);Yn=pow(Yn,gam*exp2(-bri));float S=Yn*Yn*(3.-2.*Yn);Yn=con>=0.?mix(Yn,S,con):mix(Yn,.5+(Yn-.5)*.6,-con);
  vec3 r=mix(c+(Yn-Y),c*(Yn/max(Y,.02)),.6);float ry=L(r);r=ry+(r-ry)*sat;
  float n=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;o=vec4(clamp(r+n/255.,0.,1.),1);}`,
+  mix: `uniform sampler2D B;uniform float a;void main(){ivec2 p=ivec2(gl_FragCoord.xy);o=vec4(mix(texelFetch(B,p,0).rgb,texelFetch(T,p,0).rgb,a),1);}`,
   cmp: `uniform sampler2D B,W;uniform vec4 rc,wr;uniform vec2 sz,cover;uniform int bg,wm;void main(){vec2 p=vec2(gl_FragCoord.x,sz.y-gl_FragCoord.y);vec2 q=p-rc.xy;vec3 c;
  if(q.x>=0.&&q.y>=0.&&q.x<rc.z&&q.y<rc.w)c=texelFetch(T,ivec2(q),0).rgb;else if(bg==1)c=textureLod(B,(p/sz-.5)*cover+.5,0.).rgb*.42;else c=vec3(0);
  if(wm==1){vec2 u=(p-wr.xy)/wr.zw;if(all(greaterThanEqual(u,vec2(0)))&&all(lessThan(u,vec2(1)))){vec4 k=textureLod(W,u,0.);c=mix(c,k.rgb/max(k.a,.001),k.a);}}
@@ -144,11 +145,17 @@ export class Enhancer {
   }
   setWatermark(bmp) { const g = this.gl; if (!bmp) return this.wm = null; const t = g.createTexture(); g.bindTexture(g.TEXTURE_2D, t); g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, bmp); g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); this._par(g.LINEAR); this.wm = { t, w: bmp.width, h: bmp.height }; }
   // s=null: hanya bingkai semula tanpa enhancement (untuk "Sebelum")
-  render(img, rot, out, s, lay) {
+  // AI: kecilkan ke saiz yang sesuai, jalankan rangkaian 4x, padankan ke saiz akhir. Pulangkan tekstur sedia untuk render()
+  async aiPass(net, img, rot, out, step) {
+    let w = img.width, h = img.height; if (rot % 180) [w, h] = [h, w]; const lay = layout(w, h, out), [, , rw, rh] = lay.rect, src = this.upload(img, rot, lay.crop);
+    const k = Math.min(1, rw / 2 / src.w, Math.sqrt(6e5 / (src.w * src.h))), small = this.resize(src, Math.max(8, Math.round(src.w * k)), Math.max(8, Math.round(src.h * k)), false);
+    let big = await net.run(this, small, step); const px = small.w * small.h; this.free(small); big = this.resize(big, rw, rh); const base = this.resize(src, rw, rh); const m = this.run('mix', { T: big, B: base }, { a: base === src || src.w >= rw ? .75 : .92 }, rw, rh); this.free(big, base); return { tex: m, px };
+  }
+  render(img, rot, out, s, lay, pre) {
     let w = img.displayWidth || img.width, h = img.displayHeight || img.height; if (rot % 180) [w, h] = [h, w];
-    lay ||= layout(w, h, out); const [, , rw, rh] = lay.rect; let t = this.upload(img, rot, lay.crop);
+    lay ||= layout(w, h, out); const [, , rw, rh] = lay.rect; let t = pre || this.upload(img, rot, lay.crop);
     if (t.w >= rw) t = this.resize(t, rw, rh);
-    if (s) {
+    if (s && !pre) {
       const dn = s.denoise / 100;
       if (dn > .01) { const g = this.run('guide', { T: t }, {}, t.w, t.h), d = this.run('dn', { T: g }, { amt: dn }, t.w, t.h); this.free(t, g); t = d; }
       for (let i = 0; i < 3 && rw / t.w > 1.2; i++) {

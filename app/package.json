@@ -1,5 +1,5 @@
 {
-  "name": "arnia-hd-status", "version": "0.1.0", "private": true, "type": "module",
+  "name": "arnia-hd-status", "version": "1.0.0", "private": true, "type": "module",
   "scripts": {
     "web": "npx --yes http-server www -p 5173 -c-1",
     "native:add": "cap add android && cap add ios && node tools/setup-native.mjs",
