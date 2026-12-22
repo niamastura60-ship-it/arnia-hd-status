@@ -42,5 +42,6 @@ export class Net {
       if (g.isContextLost()) throw new Error('GPU_HILANG'); return out;
     } catch (e) { en.free(out, ...A); throw e; } finally { g.activeTexture(g.TEXTURE0); }
   }
+  free() { for (const l of this.L) this.gl.deleteBuffer(l.ub); for (const p of this.P) this.gl.deleteProgram(p.p); }
   async sync() { const g = this.gl, f = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0); g.flush(); if (!f) return; const t0 = performance.now(); for (;;) { const s = g.clientWaitSync(f, 0, 0); if (s === g.ALREADY_SIGNALED || s === g.CONDITION_SATISFIED || s === g.WAIT_FAILED || performance.now() - t0 > 30000) break; await new Promise(r => setTimeout(r, 2)); } g.deleteSync(f); }
 }

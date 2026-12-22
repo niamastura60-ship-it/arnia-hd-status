@@ -9,11 +9,11 @@ let net, netBuf; const loadNet = async () => { const g = gl(); if (net?.gl === g
 const stop = id => { if (cancelled.has(id)) throw new MediaError('DIBATAL'); };
 const tick = () => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });
 
-async function bitmap(blob) {
+async function bitmap(blob, cap = 4096) {
   let b; try { b = await createImageBitmap(blob); } catch { throw new MediaError('GAMBAR_FORMAT'); }
-  const m = Math.min(gl().maxTex, 6000), k = m / Math.max(b.width, b.height);
+  const m = Math.min(gl().maxTex, cap), W0 = b.width, H0 = b.height, k = m / Math.max(b.width, b.height);
   if (k < 1) { const s = await createImageBitmap(b, { resizeWidth: Math.round(b.width * k), resizeHeight: Math.round(b.height * k), resizeQuality: 'high' }); b.close(); b = s; }
-  return b;
+  b.asal = [W0, H0]; return b;
 }
 const merge = (s, a) => s && ({ ...s, ...(s.auto === false ? { bp: 0, wp: 1, gam: 1 } : { bp: a.bp, wp: a.wp, gam: a.gam }), denoise: s.denoise ?? a.denoise });
 const snap = async () => { gl().finish(); return gl().canvas.transferToImageBitmap ? gl().canvas.transferToImageBitmap() : createImageBitmap(gl().canvas); };
@@ -35,7 +35,7 @@ async function frameAt(m, t) {
 const pvs = []; // cache pratonton: 2 sumber terakhir, dikenal pasti dengan key
 async function source(blob, kind, t = 0, key) {
   let p = key && pvs.find(x => x.key === key); if (p && p.t === t) return p;
-  if (kind === 'photo') { const img = await bitmap(blob); p = { img, rot: 0, info: { width: img.width, height: img.height } }; }
+  if (kind === 'photo') { const img = await bitmap(blob, 2048); p = { img, rot: 0, info: { width: img.asal[0], height: img.asal[1] } }; }
   else { const m = p?.m || await demux(blob), img = await frameAt(m, t); p = { m, img, rot: m.video.rot, info: { width: m.width, height: m.height, duration: m.duration, fps: m.fps, codec: m.video.codec, audio: m.audio ? (m.audio.entry ? m.audio.type : 'x') : null } }; }
   p.key = key; p.t = t; const i = pvs.findIndex(x => x.key === key); if (i >= 0) pvs.splice(i, 1)[0].img.close(); pvs.push(p); while (pvs.length > 2) pvs.shift().img.close();
   p.an = gl().analyze(p.img, p.rot); return p;
@@ -55,13 +55,13 @@ export function videoPlan(info, out, start, end) {
 const ops = {
   async open({ blob, kind, t, key }) { const s = await source(blob, kind, t, key); return { info: s.info, an: s.an }; },
   async preview({ blob, kind, t, key, settings, out, wm, before }) {
-    const s = await source(blob, kind, t, key), g = gl(); if (wm && !g.wm) g.setWatermark(wm); const t0 = performance.now(); g.render(s.img, s.rot, out, before ? null : merge(settings, s.an)); const b = await snap(); return { bitmap: b, ms: performance.now() - t0 };
+    const s = await source(blob, kind, t, key), g = gl(); if (wm && !g.wm) g.setWatermark(wm); const t0 = performance.now(); g.render(s.img, s.rot, out, before ? null : merge(settings, s.an)); const b = await snap(); g.trim(); return { bitmap: b, ms: performance.now() - t0 };
   },
   async photo({ id, blob, settings, out, wm }, prog) {
     prog(.05, 'Membaca gambar'); const g = gl(), b = await bitmap(blob); stop(id); if (wm && !g.wm) g.setWatermark(wm);
     prog(.25, 'Menganalisis hingar dan cahaya'); const an = g.analyze(b); await tick(); stop(id);
-    let pre = null, ai = null; if (settings.ai) { prog(.08, 'Menyediakan AI'); const t0 = performance.now(); try { const n = await loadNet(); const r = await g.aiPass(n, b, 0, out, async p => { prog(.1 + p * .65, 'AI sedang memulihkan butiran'); await tick(); stop(id); }); pre = r.tex; ai = { ms: performance.now() - t0, px: r.px }; } catch (e) { if (e.code === 'DIBATAL' || g.gl.isContextLost()) throw e; console.warn('AI', e); } }
-    const S = merge(settings, an); if (pre) S.sharp = Math.round(S.sharp * .5); prog(.76, 'Meningkatkan butiran'); const l = g.render(b, 0, out, S, null, pre); g.finish(); b.close(); await tick(); stop(id);
+    let pre = null, ai = null; if (settings.ai) { prog(.08, 'Menyediakan AI'); const t0 = performance.now(); try { const n = await loadNet(); const r = await g.aiPass(n, b, 0, out, async p => { prog(.1 + p * .65, 'AI sedang memulihkan butiran'); await tick(); stop(id); }); net = null; n.free(); g.trim(); pre = r.tex; ai = { ms: performance.now() - t0, px: r.px }; } catch (e) { if (e.code === 'DIBATAL' || g.gl.isContextLost()) throw e; console.warn('AI', e); } }
+    const S = merge(settings, an); if (pre) S.sharp = Math.round(S.sharp * .5); prog(.76, 'Meningkatkan butiran'); const l = g.render(b, 0, out, S, null, pre); g.finish(); b.close(); g.trim(); await tick(); stop(id);
     prog(.8, 'Mengoptimumkan saiz fail'); let q = .95, o = await g.toBlob('image/jpeg', q); const cap = out.mode === 'status' ? 1.6e6 : 12e6; while (o.size > cap && q > .8) { q -= .04; stop(id); o = await g.toBlob('image/jpeg', q); }
     prog(1, 'Siap'); return { blob: o, W: l.W, H: l.H, quality: Math.round(q * 100), noise: an.noise, ai };
   },
@@ -101,6 +101,7 @@ const ops = {
     const o = mux({ w: lay.W, h: lay.H, description: desc, parts: parts.map(p => p.blob), sizes: parts.flatMap(p => p.sizes), pts: parts.flatMap(p => p.pts), key: parts.flatMap(p => p.key) }, am.audio ? { track: am.audio, blob: am.blob, start, end } : null, end - start);
     return { blob: o, W: lay.W, H: lay.H, audio: am.audio ? am.audio.type : null, frames: done, resumedFrom: done0, fps: pl.fps, duration: end - start };
   },
+  release() { for (const p of pvs.splice(0)) p.img.close(); net = null; const g = en; en = null; g?.gl.getExtension('WEBGL_lose_context')?.loseContext(); },
   cancel({ id }) { cancelled.add(id); }, uncancel({ id }) { cancelled.delete(id); },
 };
 export async function call(op, args, prog = () => { }) { return ops[op](args, prog); }
