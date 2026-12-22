@@ -2,11 +2,13 @@
 let dbp;
 const open = () => dbp ||= new Promise((ok, no) => { const r = indexedDB.open('arnia-hd', 1); r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('jobs', { keyPath: 'id' }); d.createObjectStore('files'); d.createObjectStore('parts', { keyPath: ['job', 'seq'] }); }; r.onsuccess = () => { r.result.onclose = () => dbp = null; ok(r.result); }; r.onerror = () => no(r.error); r.onblocked = () => no(new Error('STORAN')); setTimeout(() => no(new Error('STORAN')), 4000); });
 const tx = async (s, m, f) => { const d = await open(); return new Promise((ok, no) => { const t = d.transaction(s, m); const q = f(...[].concat(s).map(n => t.objectStore(n))); t.oncomplete = () => ok(q?.result); t.onerror = t.onabort = () => no(t.error || new Error('STORAN')); }); };
+// Safari mod peribadi menolak Blob dalam IndexedDB, tetapi menerima ArrayBuffer
+const pack = async b => ({ ab: await b.arrayBuffer(), type: b.type }), unpack = v => v?.ab ? new Blob([v.ab], { type: v.type }) : v;
 const range = id => IDBKeyRange.bound([id, 0], [id, Infinity]);
 const disk = {
   putJob: j => tx('jobs', 'readwrite', s => s.put(j)), getJob: id => tx('jobs', 'readonly', s => s.get(id)), jobs: async () => (await tx('jobs', 'readonly', s => s.getAll())).sort((a, b) => b.created - a.created),
-  putFile: (k, b) => tx('files', 'readwrite', s => s.put(b, k)), getFile: k => tx('files', 'readonly', s => s.get(k)), delFile: k => tx('files', 'readwrite', s => s.delete(k)),
-  putPart: p => tx('parts', 'readwrite', s => s.put(p)), parts: id => tx('parts', 'readonly', s => s.getAll(range(id))), delParts: id => tx('parts', 'readwrite', s => s.delete(range(id))),
+  putFile: (k, b) => tx('files', 'readwrite', s => s.put(b, k)).catch(async e => { if (e?.name === 'QuotaExceededError') throw e; const v = await pack(b); return tx('files', 'readwrite', s => s.put(v, k)); }), getFile: async k => unpack(await tx('files', 'readonly', s => s.get(k))), delFile: k => tx('files', 'readwrite', s => s.delete(k)),
+  putPart: p => tx('parts', 'readwrite', s => s.put(p)).catch(async e => { if (e?.name === 'QuotaExceededError') throw e; const v = { ...p, blob: await pack(p.blob) }; return tx('parts', 'readwrite', s => s.put(v)); }), parts: async id => (await tx('parts', 'readonly', s => s.getAll(range(id)))).map(p => ({ ...p, blob: unpack(p.blob) })), delParts: id => tx('parts', 'readwrite', s => s.delete(range(id))),
   delJob: id => tx(['jobs', 'files', 'parts'], 'readwrite', (j, f, p) => { j.delete(id); for (const k of ['orig', 'out', 'thumb', 'cloud']) f.delete(id + ':' + k); p.delete(range(id)); }),
   clear: () => tx(['jobs', 'files', 'parts'], 'readwrite', (j, f, p) => { j.clear(); f.clear(); p.clear(); }),
 };
