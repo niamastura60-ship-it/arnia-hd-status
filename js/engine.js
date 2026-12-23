@@ -52,7 +52,7 @@ async function encoderCfg(W, H, fps, bitrate) {
 }
 export function videoPlan(info, out, start, end) {
   const dur = Math.max(.1, end - start), fps = out.mode === 'status' ? Math.min(30, info.fps) : Math.min(60, info.fps), l = layout(info.width, info.height, out), px = l.W * l.H;
-  let br = Math.min(px > 2.3e6 ? 24e6 : 9e6, px * Math.max(fps, 24) * .13); const cap = out.mode === 'status' ? 60e6 : 1.5e9; br = Math.min(br, (cap * 8 / dur - 256e3) * .92);
+  let br = Math.min(px > 2.3e6 ? 30e6 : 14e6, px * Math.max(fps, 24) * .2); const cap = out.mode === 'status' ? 60e6 : 1.5e9; br = Math.min(br, (cap * 8 / dur - 256e3) * .92);
   return { fps, bitrate: Math.round(br), frames: Math.round(dur * fps), W: l.W, H: l.H, bytes: Math.round((br + 128e3) * dur / 8) };
 }
 

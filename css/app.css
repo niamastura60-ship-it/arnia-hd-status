@@ -39,3 +39,36 @@ video{width:100%;max-height:62vh;border-radius:18px;background:#000;display:bloc
 .dots{display:flex;gap:8px}.dots i{width:8px;height:8px;border-radius:50%;background:var(--ln)}.dots .on{background:var(--gold);width:24px;border-radius:4px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 a{color:var(--hi)}
+
+/* ---------- 1.1 "Malam Emas": cahaya hangat, emas berkilat, tajuk serif ---------- */
+@font-face{font-family:Cardo;src:url(../assets/cardo-regular.woff) format("woff");font-display:swap}
+@font-face{font-family:Cardo;font-style:italic;src:url(../assets/cardo-italic.woff) format("woff");font-display:swap}
+:root{--bg:#0d0809;--s1:#1c1213;--s2:#2a1b1b;--ln:#4a3329;--gold:#dcb469;--hi:#f7e3b4;--tx:#fbf4e8;--mu:#bfaa98;--wine:#5a1626;--metal:linear-gradient(105deg,#b98234 0%,#f0cf86 26%,#fff1c9 44%,#e3b866 60%,#b47a2e 100%);--serif:Cardo,"Iowan Old Style",Palatino,Georgia,serif}
+html{background:var(--bg)}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(90% 46% at 88% -4%,#8a4f1f8c,transparent 70%),radial-gradient(80% 44% at -10% 34%,#5a162699,transparent 72%),radial-gradient(110% 46% at 60% 108%,#6b3a187a,transparent 70%),var(--bg)}
+/* kabus di bawah jam/Dynamic Island supaya kandungan tidak bertindih */
+body::after{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:linear-gradient(#0d0809e6,#0d080966);z-index:20;pointer-events:none}
+h1,h2,.big{font-family:var(--serif);font-weight:400}h1{font-size:40px;line-height:1.04;letter-spacing:-.012em;text-wrap:balance}h2{font-size:23px;line-height:1.2}.top h1{font-size:26px}
+h1 em{font-style:italic;color:var(--hi)}
+main{gap:24px}
+.brand{font-size:16px}.brand .mark,#splash .mark{filter:drop-shadow(0 0 12px #dcb46966)}
+.btn{background:var(--metal);background-size:180% 100%;background-position:30% 0;border-radius:18px;min-height:58px;box-shadow:0 10px 30px -12px #dcb46980,inset 0 1px 0 #fff8;color:#2a1605}
+.btn:active{background-position:80% 0}.btn.sec{background:linear-gradient(#ffffff12,#ffffff08);border:1px solid #f7e3b426;box-shadow:none;color:var(--tx)}.btn.txt{background:none;box-shadow:none;color:var(--hi)}.btn.bad{background:#7a1f2b;box-shadow:none;color:#ffe3dc}.btn:disabled{background:#ffffff0d;box-shadow:none;color:var(--mu)}
+.hero{position:relative;margin:calc(-1*(env(safe-area-inset-top) + 16px)) -20px 0}.hero .cmp{border-radius:0 0 34px 34px;box-shadow:0 24px 60px -24px #000}.hero .cmp::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(#0d0809d9,#0d080900 30%,#0d080900 58%,#0d0809b3)}.hero .cmp .h,.hero .cmp .l,.hero .cmp .zb{z-index:2}.hero .zb{display:none}
+.hero .brand{position:absolute;z-index:3;left:20px;right:20px;top:calc(env(safe-area-inset-top) + 14px)}.hero .brand span{flex:1}.pill{border:1px solid #f7e3b459;border-radius:20px;padding:0 14px;min-height:44px;font-size:14px;color:var(--hi);background:#0d080966}
+.cmp{border-radius:24px;box-shadow:0 0 0 1px #f7e3b42e,0 24px 60px -30px #000}.cmp .h::before{background:linear-gradient(transparent,var(--hi) 12%,var(--hi) 88%,transparent)}.cmp .h::after{background-color:var(--hi);box-shadow:0 0 0 5px #f7e3b433,0 4px 18px #000a}.cmp .l,.cmp .zb{background:#0d0809b3}
+.pick{gap:14px}.pick button{min-height:168px;border-radius:26px;padding:20px;position:relative;overflow:hidden;background:var(--metal);background-size:150% 150%;box-shadow:0 18px 40px -20px #dcb4698c,inset 0 1px 0 #fff9;color:#2a1605}
+.pick button+button{background:radial-gradient(120% 90% at 100% 0,#a33047,#5a1626 55%,#34101b);box-shadow:0 18px 40px -20px #a3304799,inset 0 1px 0 #ffffff38;color:#fff3e6}
+.pick svg{width:40px;height:40px;stroke-width:1.3}.pick b{font-family:var(--serif);font-weight:400;font-size:29px;line-height:1.05}.pick .halo{position:absolute;right:-34px;top:-34px;width:132px;height:132px;border-radius:50%;border:1px solid currentColor;opacity:.28}.pick .halo::after{content:"";position:absolute;inset:20px;border-radius:50%;border:1px solid currentColor}
+.seg{background:#ffffff0a;border:1px solid #f7e3b41f;border-radius:18px}.seg button{border-radius:14px}.seg [aria-pressed=true]{background:linear-gradient(#f7e3b42e,#f7e3b414);color:var(--hi)}
+.warn{background:linear-gradient(100deg,#5a162699,#6b3a1866);border:1px solid #f7e3b433!important;border-radius:20px;padding:14px 16px;color:var(--hi)}
+.row{border-color:#f7e3b41f}.job img,.job .ph{border-radius:14px;box-shadow:0 0 0 1px #f7e3b42e}.job b{font-weight:500}
+input[type=range]::-webkit-slider-runnable-track{height:5px;background:linear-gradient(90deg,#b98234,var(--hi)) 0/var(--p) 100% no-repeat,#ffffff1f}input[type=range]::-moz-range-track{height:5px;background:linear-gradient(90deg,#b98234,var(--hi)) 0/var(--p) 100% no-repeat,#ffffff1f}input[type=range]::-webkit-slider-thumb{width:26px;height:26px;box-shadow:0 0 0 5px #f7e3b426,0 2px 8px #0009}
+[aria-checked=true] .sw{background:var(--metal)}.prg i{background:var(--metal)}.prg{background:#ffffff14}
+.big{font-size:112px;letter-spacing:-.03em;background:var(--metal);-webkit-background-clip:text;background-clip:text;color:transparent;padding-right:.05em}.blk i{background:#ffffff12}.blk i.on{background:var(--gold);box-shadow:0 0 12px #dcb46966}
+#nav{margin:0 16px calc(env(safe-area-inset-bottom) + 10px);bottom:calc(env(safe-area-inset-bottom) + 10px);padding:6px;border:1px solid #f7e3b42b;border-radius:26px;background:#1f1415;box-shadow:0 18px 40px -12px #000}#nav button{border-radius:20px}#nav [aria-current]{background:linear-gradient(#f7e3b429,#f7e3b40f);color:var(--hi)}
+#sheet>div{background:linear-gradient(#2a1b1b,#1c1213);border-top:1px solid #f7e3b433}table td,table th{border-color:#f7e3b41f}.txtin{background:#ffffff0a}
+#splash{background:radial-gradient(70% 42% at 50% 46%,#6b3a1899,transparent 72%),var(--bg);font-family:var(--serif);font-size:32px;font-weight:400}#splash b{font-style:italic;font-weight:400}
+@media(max-width:350px){h1{font-size:34px}.pick b{font-size:24px}}
+.hero .cmp canvas{object-fit:cover}
+body{background:none}

@@ -12,6 +12,7 @@ export const jobs = new Map(); const subs = new Set(); export const onJobs = f =
 let running = null; const queue = []; const aborts = {};
 export async function initJobs() { for (const j of await db.jobs().catch(() => [])) { if (['processing', 'queued'].includes(j.status)) { j.status = 'paused'; await db.putJob(j); } jobs.set(j.id, j); } if (prefs.purge) for (const j of [...jobs.values()]) if (Date.now() - j.created > prefs.purge * 864e5 && j.status !== 'paused') await removeJob(j.id); }
 export const list = () => [...jobs.values()].sort((a, b) => b.created - a.created), active = () => running && jobs.get(running), waiting = () => queue.length;
+export async function own(b) { const a = [], N = 8 << 20; for (let o = 0; o < b.size; o += N) a.push(await b.slice(o, o + N).arrayBuffer()); return new Blob(a, { type: b.type }); }
 let recent = {}; // hasil terakhir dalam memori, tidak bergantung pada storan
 export const file = async (id, k) => k === 'out' && recent.id === id ? recent.blob : db.getFile(id + ':' + k);
 let warm; export const setWatermark = b => warm = b;
@@ -34,6 +35,7 @@ async function pump() {
       await work('uncancel', { id }); const orig = await file(id, 'orig'); let src = orig, s = j.settings; if (!orig) throw Object.assign(new Error(), { code: 'FAIL_HILANG' });
       if (j.cloud) { src = await file(id, 'cloud'); if (!src) { src = await cloudProcess({ blob: j.kind === 'photo' ? await shrink(orig) : orig, kind: j.kind, remote: j.remote, onRemote: r => { j.remote = r; return db.putJob(j); }, signal: ab.signal }, prog(0, 1)); await db.putFile(id + ':cloud', src); } s = { ...s, ai: false, denoise: 0, sharp: Math.round(s.sharp * .4) }; }
       const t0 = performance.now(), r = await work(j.kind, { id, blob: src, audioBlob: j.cloud && j.kind === 'video' ? orig : null, settings: s, out: j.out, wm: warm, start: j.start, end: j.end, mute: j.mute }, prog(j.cloud ? .5 : 0, 1));
+      r.blob = await own(r.blob); // salinan milik thread utama sebelum worker ditutup
       recent = { id, blob: r.blob }; await db.putFile(id + ':out', r.blob); // hasil disimpan dahulu, barulah status ditukar
       if (j.kind === 'video' && r.frames - r.resumedFrom > 20) savePrefs({ speed: (performance.now() - t0) / (r.frames - r.resumedFrom) / (r.W * r.H) });
       if (r.ai) savePrefs({ aiSpeed: r.ai.ms / r.ai.px });
