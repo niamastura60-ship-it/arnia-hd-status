@@ -43,6 +43,8 @@ async function source(blob, kind, t = 0, key) {
   p.an = gl().analyze(p.img, p.rot); return p;
 }
 
+// Safari: Blob daripada IndexedDB menjadi tidak sah selepas rekodnya dipadam. Salin semua bait supaya hasil berdiri sendiri.
+async function solid(b) { const a = [], N = 8 << 20; for (let o = 0; o < b.size; o += N) a.push(new Uint8Array(await b.slice(o, o + N).arrayBuffer())); return new Blob(a, { type: b.type }); }
 async function encoderCfg(W, H, fps, bitrate) {
   const px = W * H, lv = px > 2228224 ? '33' : fps > 31 ? '2a' : '28';
   for (const p of ['6400', '4d00', '42e0', '4200']) for (const hw of ['prefer-hardware', 'no-preference']) { const c = { codec: 'avc1.' + p + lv, width: W, height: H, bitrate, framerate: Math.round(fps), avc: { format: 'avc' }, latencyMode: 'quality', hardwareAcceleration: hw, bitrateMode: 'variable' }; if ((await VideoEncoder.isConfigSupported(c).catch(() => ({}))).supported) return c; }
@@ -101,7 +103,8 @@ const ops = {
       await enc.flush(); if (err) throw err; save(); await writes; if (err) throw err;
     } finally { for (const q of queue) try { q.close(); } catch { } for (const c of [dec, enc]) try { if (c.state !== 'closed') c.close(); } catch { } await writes.catch(() => { }); }
     prog(.99, 'Menggabungkan audio asal'); parts = await db.parts(id); if (!parts.length) throw new MediaError('VIDEO_ROSAK');
-    const o = mux({ w: lay.W, h: lay.H, description: desc, parts: parts.map(p => p.blob), sizes: parts.flatMap(p => p.sizes), pts: parts.flatMap(p => p.pts), key: parts.flatMap(p => p.key) }, am.audio ? { track: am.audio, blob: am.blob, start, end } : null, end - start);
+    const o = await solid(mux({ w: lay.W, h: lay.H, description: desc, parts: parts.map(p => p.blob), sizes: parts.flatMap(p => p.sizes), pts: parts.flatMap(p => p.pts), key: parts.flatMap(p => p.key) }, am.audio ? { track: am.audio, blob: am.blob, start, end } : null, end - start));
+    prog(.995, 'Menyemak hasil'); try { const c = await demux(o); (await frameAt(c, Math.min(c.duration / 2, 1))).close(); } catch (e) { throw new MediaError('HASIL_ROSAK', e.detail || e.message); }
     return { blob: o, W: lay.W, H: lay.H, audio: am.audio ? am.audio.type : null, frames: done, resumedFrom: done0, fps: pl.fps, duration: end - start };
   },
   release() { for (const p of pvs.splice(0)) p.img.close(); net = null; const g = en; en = null; g?.gl.getExtension('WEBGL_lose_context')?.loseContext(); },
