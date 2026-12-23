@@ -92,7 +92,7 @@ function trak(id, t, movieDur, chunkOff) {
       box('minf', isV ? full('vmhd', 0, 1, u16(0, 0, 0, 0)) : full('smhd', 0, 0, u16(0, 0)), box('dinf', full('dref', 0, 0, u32(1), full('url ', 0, 1))),
         box('stbl', full('stsd', 0, 0, u32(1), t.entry), full('stts', 0, 0, u32(st.length, ...st.flat())),
           t.ctts?.some(x => x) ? (c => full('ctts', 0, 0, u32(c.length, ...c.flat())))(rle(t.ctts)) : [], isV ? (k => full('stss', 0, 0, u32(k.length, ...k)))(t.key.flatMap((k, i) => k ? [i + 1] : [])) : [],
-          full('stsc', 0, 0, u32(1, 1, t.sizes.length, 1)), full('stsz', 0, 0, u32(0, t.sizes.length, ...t.sizes)), full('co64', 0, 0, u32(1, Math.floor(chunkOff / 2 ** 32), chunkOff % 2 ** 32))))));
+          (c => full('stsc', 0, 0, u32(c.length, ...c.flat())))(t.chunks.flatMap((c, i, a) => i && a[i - 1].n === c.n ? [] : [[i + 1, c.n, 1]])), full('stsz', 0, 0, u32(0, t.sizes.length, ...t.sizes)), full('co64', 0, 0, u32(t.chunks.length, ...t.chunks.flatMap(c => [Math.floor((chunkOff + c.off) / 2 ** 32), (chunkOff + c.off) % 2 ** 32])))))));
 }
 /** v:{w,h,description,parts:[Blob],sizes,pts(us),key}, a: {track,blob,start,end}|null, duration saat -> Blob (faststart) */
 export function mux(v, a, duration) {
@@ -105,7 +105,10 @@ export function mux(v, a, duration) {
       at = { kind: 'soun', ts: t.ts, dur: du, sizes, entry: t.entry, mediaTime: Math.max(0, Math.round((a.start - t.sec(i0)) * t.ts)) }; } }
   const md = Math.round(duration * 1000), vs = v.sizes.reduce((x, y) => x + y, 0), as = at ? at.sizes.reduce((x, y) => x + y, 0) : 0, big = vs + as + 16 > 0xffffffff;
   if (big) throw new MediaError('FAIL_BESAR');
-  const ft = box('ftyp', str('isom'), u32(512), str('isomiso2avc1mp41')), mk = o => box('moov', full('mvhd', 0, 0, u32(0, 0, 1000, md, 65536), u16(256, 0), u32(0, 0), MAT, u32(0, 0, 0, 0, 0, 0, 3)), trak(1, vt, md, o), at ? trak(2, at, md, o + vs) : []);
+  // Selang-seli video dan audio setiap 0.5 saat supaya pemain boleh membaca fail secara berterusan
+  const split = (t, blob) => { const c = []; let s = 0, i = 0, p = 0; while (i < t.sizes.length) { const k = Math.floor(s / t.ts * 2); let n = 0, b = 0; while (i < t.sizes.length && Math.floor(s / t.ts * 2) === k) { s += t.dur[i]; b += t.sizes[i++]; n++; } c.push({ k, n, b, data: blob.slice(p, p + b) }); p += b; } return t.chunks = c; };
+  const all = [...split(vt, new Blob(v.parts)).map(c => [c, 0]), ...(at ? split(at, new Blob(ab)).map(c => [c, 1]) : [])].sort((x, y) => x[0].k - y[0].k || x[1] - y[1]).map(x => x[0]); { let p = 0; for (const c of all) { c.off = p; p += c.b; } }
+  const ft = box('ftyp', str('isom'), u32(512), str('isomiso2avc1mp41')), mk = o => box('moov', full('mvhd', 0, 0, u32(0, 0, 1000, md, 65536), u16(256, 0), u32(0, 0), MAT, u32(0, 0, 0, 0, 0, 0, 3)), trak(1, vt, md, o), at ? trak(2, at, md, o) : []);
   const mo = mk(ft.length + mk(0).length + 8);
-  return new Blob([ft, mo, u32(vs + as + 8), str('mdat'), ...v.parts, ...ab], { type: 'video/mp4' });
+  return new Blob([ft, mo, u32(vs + as + 8), str('mdat'), ...all.map(c => c.data)], { type: 'video/mp4' });
 }
