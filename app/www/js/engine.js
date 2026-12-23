@@ -5,6 +5,7 @@ import { db } from './store.js';
 import { Net } from './ai.js';
 let en; const cancelled = new Set();
 const gl = () => { if (en && en.gl.isContextLost()) en = null; return en ||= new Enhancer(); };
+let noYuv = false; // ditetapkan jika pelayar menolak bingkai I420
 let net, netBuf; const loadNet = async () => { const g = gl(); if (net?.gl === g.gl) return net; netBuf ||= await (async () => { const r = await fetch(new URL('../assets/ai.bin', import.meta.url)); if (!r.ok) throw new Error('AI_MODEL'); return r.arrayBuffer(); })(); return net = new Net(g.gl, netBuf); };
 const stop = id => { if (cancelled.has(id)) throw new MediaError('DIBATAL'); };
 const tick = () => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });
@@ -15,7 +16,7 @@ async function bitmap(blob, cap = 4096) {
   if (k < 1) { const s = await createImageBitmap(b, { resizeWidth: Math.round(b.width * k), resizeHeight: Math.round(b.height * k), resizeQuality: 'high' }); b.close(); b = s; }
   b.asal = [W0, H0]; return b;
 }
-const merge = (s, a) => s && ({ ...s, ...(s.auto === false ? { bp: 0, wp: 1, gam: 1 } : { bp: a.bp, wp: a.wp, gam: a.gam }), denoise: s.denoise ?? a.denoise });
+const merge = (s, a) => s && ({ sharp: s.sharp, face: s.face ?? 40, denoise: s.denoise ?? a.denoise });
 const snap = async () => { gl().finish(); return gl().canvas.transferToImageBitmap ? gl().canvas.transferToImageBitmap() : createImageBitmap(gl().canvas); };
 
 async function decoderFor(m) {
@@ -82,7 +83,7 @@ const ops = {
       encOut++; if (md?.decoderConfig?.description) { const x = md.decoderConfig.description, d = new Uint8Array(x.buffer ? x.buffer.slice(x.byteOffset, x.byteOffset + x.byteLength) : x.slice(0)); if (desc && (desc.length !== d.length || desc.some((b, i) => b !== d[i]))) return fail(new MediaError('CHECKPOINT_BEZA')); desc = d; }
       if (c.type === 'key') save(); const u = new Uint8Array(c.byteLength); c.copyTo(u); cur.push({ d: u, t: c.timestamp, k: c.type === 'key' ? 1 : 0 }); poke(); }, error: fail });
     enc.configure(ecfg); const dec = new VideoDecoder({ output: f => { queue.push(f); poke(); }, error: fail }); dec.configure(cfg);
-    const from = last >= 0 ? last / 1e6 : 0, k0 = keyBefore(v, start + from); let i = k0, next = last >= 0 ? last + 1 : 0, lastKey = -1e9, flushed = false, n = 0, over = false; const step = 1e6 / pl.fps, thin = m.fps > pl.fps * 1.2, deep = m.width * m.height > 2.5e6 ? 3 : 6, slot = x => Math.floor(x / step + .25), t0 = performance.now(); let lastSlot = last >= 0 ? slot(last) : -1;
+    const from = last >= 0 ? last / 1e6 : 0, k0 = keyBefore(v, start + from); let yuvOk = !noYuv, i = k0, next = last >= 0 ? last + 1 : 0, lastKey = -1e9, flushed = false, n = 0, over = false; const step = 1e6 / pl.fps, thin = m.fps > pl.fps * 1.2, deep = m.width * m.height > 2.5e6 ? 3 : 6, slot = x => Math.floor(x / step + .25), t0 = performance.now(); let lastSlot = last >= 0 ? slot(last) : -1;
     prog(done / pl.frames, last >= 0 ? 'Menyambung dari checkpoint' : 'Meningkatkan video', null);
     try {
       for (;;) {
@@ -96,12 +97,13 @@ const ops = {
         // Buang frame hanya bila sumber memang lebih laju (cth. 60 ke 30), ikut grid tetap supaya pergerakan rata
         if (t < -500 || t < next || (thin && slot(Math.max(0, t)) <= lastSlot)) { f.close(); continue; }
         while (enc.encodeQueueSize > 3 && !err) await wait();
-        const ts = Math.max(0, t); try { g.render(f, v.rot, out, S, lay); } finally { f.close(); } if (g.gl.isContextLost()) throw new Error('GPU_HILANG');
-        const o = new VideoFrame(g.canvas, { timestamp: ts, duration: Math.round(step), alpha: 'discard' }), key = ts - lastKey >= 2e6; if (key) lastKey = ts; enc.encode(o, { keyFrame: key }); o.close(); encIn++;
+        const ts = Math.max(0, t); let raw = null; try { if (yuvOk) raw = g.renderYUV(f, v.rot, out, S, lay); if (!raw) g.render(f, v.rot, out, S, lay); } finally { f.close(); } if (g.gl.isContextLost()) throw new Error('GPU_HILANG');
+        let o = null; if (raw) try { o = new VideoFrame(raw, { format: 'I420', codedWidth: lay.W, codedHeight: lay.H, timestamp: ts, duration: Math.round(step), colorSpace: { primaries: 'bt709', transfer: 'bt709', matrix: 'bt709', fullRange: false } }); } catch { yuvOk = false; }
+        if (!o) { if (raw) throw new MediaError('YUV_TIADA'); o = new VideoFrame(g.canvas, { timestamp: ts, duration: Math.round(step), alpha: 'discard' }); } const key = ts - lastKey >= 2e6; if (key) lastKey = ts; enc.encode(o, { keyFrame: key }); o.close(); encIn++;
         next = ts + 1; lastSlot = slot(ts); done++; n++; if (n % 3 === 0 || n < 3) { const el = (performance.now() - t0) / 1000; prog(Math.min(.98, done / pl.frames), 'Meningkatkan video', n > 5 ? el / n * Math.max(0, pl.frames - done) : null, { done, total: pl.frames }); } await tick();
       }
       await enc.flush(); if (err) throw err; save(); await writes; if (err) throw err;
-    } finally { for (const q of queue) try { q.close(); } catch { } for (const c of [dec, enc]) try { if (c.state !== 'closed') c.close(); } catch { } await writes.catch(() => { }); }
+    } catch (e) { if (e.code === 'YUV_TIADA') noYuv = true; throw e; } finally { for (const q of queue) try { q.close(); } catch { } for (const c of [dec, enc]) try { if (c.state !== 'closed') c.close(); } catch { } await writes.catch(() => { }); }
     prog(.99, 'Menggabungkan audio asal'); parts = await db.parts(id); if (!parts.length) throw new MediaError('VIDEO_ROSAK');
     const o = await solid(mux({ w: lay.W, h: lay.H, description: desc, parts: parts.map(p => p.blob), sizes: parts.flatMap(p => p.sizes), pts: parts.flatMap(p => p.pts), key: parts.flatMap(p => p.key) }, am.audio ? { track: am.audio, blob: am.blob, start, end } : null, end - start));
     prog(.995, 'Menyemak hasil'); try { const c = await demux(o); (await frameAt(c, Math.min(c.duration / 2, 1))).close(); } catch (e) { throw new MediaError('HASIL_ROSAK', e.detail || e.message); }

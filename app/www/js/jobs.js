@@ -43,7 +43,7 @@ async function pump() {
     } catch (e) {
       const c = e.code && typeof e.code === 'string' ? e.code : String(e.message || e);
       if (c === 'DIBATAL') { j.status = 'cancelled'; await db.delParts(id).catch(() => { }); break; }
-      if (c === 'CHECKPOINT_BEZA') await db.delParts(id);
+      if (c === 'CHECKPOINT_BEZA' || c === 'YUV_TIADA') await db.delParts(id);
       // Sistem boleh merampas GPU/codec semasa skrin terkunci: tunggu kembali aktif, kemudian sambung dari checkpoint
       if (tries < 3 && !/^(VIDEO_|AUDIO_|GAMBAR_|FAIL_|STORAN|CLOUD|HAD|GPU_TIADA)/.test(c)) { j.label = 'Menyambung semula'; emit(j); if (document.hidden) await new Promise(r => document.addEventListener('visibilitychange', r, { once: true })); await new Promise(r => setTimeout(r, 600)); continue; }
       j.status = 'failed'; j.error = c; j.detail = e.detail; break;
