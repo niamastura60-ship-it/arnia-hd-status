@@ -59,7 +59,7 @@ export function layout(sw, sh, out) {
   // Pulangkan saiz kanvas, kotak kandungan dan kawasan potongan sumber
   const ev = v => Math.max(2, Math.round(v / 2) * 2);
   if (out.mode === 'status') {
-    const W = 1080, H = 1920;
+    const W = out.size === 720 ? 720 : 1080, H = W * 16 / 9;
     if (out.fit === 'crop') {
       const k = Math.max(W / sw, H / sh), cw = Math.min(sw, Math.round(W / k)), ch = Math.min(sh, Math.round(H / k));
       return { W, H, rect: [0, 0, W, H], crop: [Math.round((sw - cw) / 2), Math.round((sh - ch) / 2), cw, ch] };
