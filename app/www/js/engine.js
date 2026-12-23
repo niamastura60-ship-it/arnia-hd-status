@@ -46,13 +46,13 @@ async function source(blob, kind, t = 0, key) {
 // Safari: Blob daripada IndexedDB menjadi tidak sah selepas rekodnya dipadam. Salin semua bait supaya hasil berdiri sendiri.
 async function solid(b) { const a = [], N = 8 << 20; for (let o = 0; o < b.size; o += N) a.push(new Uint8Array(await b.slice(o, o + N).arrayBuffer())); return new Blob(a, { type: b.type }); }
 async function encoderCfg(W, H, fps, bitrate) {
-  const px = W * H, lv = px > 2228224 ? '33' : fps > 31 ? '2a' : '28';
+  const px = W * H, lv = px <= 921600 && fps <= 31 ? '1f' : px > 2228224 ? '33' : fps > 31 ? '2a' : '28';
   for (const p of ['6400', '4d00', '42e0', '4200']) for (const hw of ['prefer-hardware', 'no-preference']) { const c = { codec: 'avc1.' + p + lv, width: W, height: H, bitrate, framerate: Math.round(fps), avc: { format: 'avc' }, latencyMode: 'quality', hardwareAcceleration: hw, bitrateMode: 'variable' }; if ((await VideoEncoder.isConfigSupported(c).catch(() => ({}))).supported) return c; }
   throw new MediaError('VIDEO_PERANTI');
 }
 export function videoPlan(info, out, start, end) {
   const dur = Math.max(.1, end - start), fps = out.mode === 'status' ? Math.min(30, info.fps) : Math.min(60, info.fps), l = layout(info.width, info.height, out), px = l.W * l.H;
-  let br = Math.min(px > 2.3e6 ? 30e6 : 14e6, px * Math.max(fps, 24) * .2); const cap = out.mode === 'status' ? 60e6 : 1.5e9; br = Math.min(br, (cap * 8 / dur - 256e3) * .92);
+  let br = Math.min(px > 2.3e6 ? 30e6 : 14e6, px * Math.max(fps, 24) * .2); const cap = out.mode === 'status' ? 60e6 : 1.5e9; br = Math.min(br, (cap * 8 / dur - 256e3) * .92); if (out.size === 720) br = Math.min(4e6, Math.max(1.6e6, 15e6 * 8 / dur - 160e3)); // WhatsApp: 720p, 30 fps, sasaran bawah 16 MB
   return { fps, bitrate: Math.round(br), frames: Math.round(dur * fps), W: l.W, H: l.H, bytes: Math.round((br + 128e3) * dur / 8) };
 }
 
