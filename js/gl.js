@@ -38,18 +38,20 @@ const FS = {
  float v[36];float lo=1.,hi=0.,m=0.;for(int i=0;i<36;i++){int y=i/6,x=i-y*6;float z=texelFetch(G,cl(st+ivec2(x,y),s),0).w;v[i]=z;if(x>0&&x<5&&y>0&&y<5){lo=min(lo,z);hi=max(hi,z);}if((x==2||x==3)&&(y==2||y==3))m+=z*.25;}
  float w=0.;for(int i=0;i<9;i++){vec4 k=texelFetch(K,ivec2(i,row),0);int j=i*4;w+=dot(k,vec4(v[j],v[j+1],v[j+2],v[j+3])-m);}
  float e=(hi-lo)*.12;float Yn=clamp(w+m,lo-e,hi+e);vec3 c=textureLod(T,gl_FragCoord.xy/(2.*vec2(s)),0.).rgb;o=vec4(clamp(c+Yn-L(c),0.,1.),1);}`,
-  // ketajaman dua skala, kontras setempat, butiran wajah, nada
-  fin: `uniform sampler2D B;uniform float sharp,face,con,bri,bp,wp,gam,sat;void main(){ivec2 s=textureSize(T,0),p=ivec2(gl_FragCoord.xy);vec3 c=texelFetch(T,p,0).rgb;float Y=L(c),g3=0.,g5=0.,w5=0.,lo=1.,hi=0.;
+  // Ketajaman dua skala pada luma sahaja. Tiada perubahan kecerahan, kontras atau warna: hanya butiran halus ditambah.
+  fin: `uniform sampler2D B;uniform float sharp,face;void main(){ivec2 s=textureSize(T,0),p=ivec2(gl_FragCoord.xy);vec3 c=texelFetch(T,p,0).rgb;float Y=L(c),g3=0.,g5=0.,w5=0.,lo=1.,hi=0.;
  for(int y=-2;y<=2;y++)for(int x=-2;x<=2;x++){float t=L(texelFetch(T,cl(p+ivec2(x,y),s),0).rgb);float k=exp(-float(x*x+y*y)*.28);g5+=t*k;w5+=k;if(abs(x)<2&&abs(y)<2){g3+=t*float((2-abs(x))*(2-abs(y)))/16.;lo=min(lo,t);hi=max(hi,t);}}
  g5/=w5;vec3 b=textureLod(B,gl_FragCoord.xy/vec2(s),0.).rgb;float by=L(b);float cr=(b.r-by)/max(by,.08),cb=(b.b-by)/max(by,.08);
  float sk=smoothstep(.06,.16,cr)*(1.-smoothstep(.5,.75,cr))*(1.-smoothstep(-.12,-.02,cb))*smoothstep(.1,.2,by);
  float d=(Y-g3)*1.25+(g3-g5)*.9;float t=.004+.010*sk*face;float dd=sign(d)*max(abs(d)-t,0.);float a=sharp*2.2*(1.+sk*face*.9);float e=.03+.05*sharp;
- float Yn=clamp(Y+dd*a,lo-e,hi+e);Yn+=(Yn-by)*(.10*sharp+.10*sk*face)*(1.-abs(2.*Yn-1.));
- Yn=clamp((Yn-bp)/max(wp-bp,.2),0.,1.);Yn=pow(Yn,gam*exp2(-bri));float S=Yn*Yn*(3.-2.*Yn);Yn=con>=0.?mix(Yn,S,con):mix(Yn,.5+(Yn-.5)*.6,-con);
- vec3 r=mix(c+(Yn-Y),c*(Yn/max(Y,.02)),.6);float ry=L(r);r=ry+(r-ry)*sat;
- float n=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;o=vec4(clamp(r+n/255.,0.,1.),1);}`,
+ float Yn=clamp(Y+dd*a,lo-e,hi+e);o=vec4(clamp(c+(Yn-Y),0.,1.),1);}`,
+  // Kembalikan warna dan cahaya asal selepas AI: hanya frekuensi rendah dibetulkan
+  col: `uniform sampler2D A,B;void main(){vec2 u=gl_FragCoord.xy/vec2(textureSize(T,0));o=vec4(clamp(texelFetch(T,ivec2(gl_FragCoord.xy),0).rgb+textureLod(B,u,0.).rgb-textureLod(A,u,0.).rgb,0.,1.),1);}`,
   mix: `uniform sampler2D B;uniform float a;void main(){ivec2 p=ivec2(gl_FragCoord.xy);o=vec4(mix(texelFetch(B,p,0).rgb,texelFetch(T,p,0).rgb,a),1);}`,
-  cmp: `uniform sampler2D B,W;uniform vec4 rc,wr;uniform vec2 sz,cover;uniform int bg,wm;void main(){vec2 p=vec2(gl_FragCoord.x,sz.y-gl_FragCoord.y);vec2 q=p-rc.xy;vec3 c;
+  // RGB -> I420 BT.709 julat terhad, dibungkus 4 bait setiap piksel. Kita tukar sendiri supaya cahaya sama pada semua telefon
+  yuv: `uniform ivec2 sz;vec3 g(int x,int y){return texelFetch(T,ivec2(x,y),0).rgb;}float Yf(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
+ void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec4 v;for(int i=0;i<4;i++){int x=p.x*4+i;if(p.y<sz.y)v[i]=(16.+219.*Yf(g(x,p.y)))/255.;else{int l=p.y-sz.y,q=sz.y/4,h=sz.x/2;bool V=l>=q;l=l%q;int r=l*2+(x>=h?1:0),k=(x%h)*2;vec3 c=(g(k,r*2)+g(k+1,r*2)+g(k,r*2+1)+g(k+1,r*2+1))*.25;float y=Yf(c);v[i]=(128.+224.*(V?(c.r-y)/1.5748:(c.b-y)/1.8556))/255.;}}o=v;}`,
+  cmp: `uniform sampler2D B,W;uniform vec4 rc,wr;uniform vec2 sz,cover;uniform int bg,wm,up;void main(){vec2 p=vec2(gl_FragCoord.x,up==1?gl_FragCoord.y:sz.y-gl_FragCoord.y);vec2 q=p-rc.xy;vec3 c;
  if(q.x>=0.&&q.y>=0.&&q.x<rc.z&&q.y<rc.w)c=texelFetch(T,ivec2(q),0).rgb;else if(bg==1)c=textureLod(B,(p/sz-.5)*cover+.5,0.).rgb*.42;else c=vec3(0);
  if(wm==1){vec2 u=(p-wr.xy)/wr.zw;if(all(greaterThanEqual(u,vec2(0)))&&all(lessThan(u,vec2(1)))){vec4 k=textureLod(W,u,0.);c=mix(c,k.rgb/max(k.a,.001),k.a);}}
  o=vec4(c,1);}`,
@@ -57,7 +59,7 @@ const FS = {
 
 export function layout(sw, sh, out) {
   // Pulangkan saiz kanvas, kotak kandungan dan kawasan potongan sumber
-  const ev = v => Math.max(2, Math.round(v / 2) * 2);
+  const ev = v => Math.max(4, Math.round(v / 4) * 4);
   if (out.mode === 'status') {
     const W = out.size === 720 ? 720 : 1080, H = W * 16 / 9;
     if (out.fit === 'crop') {
@@ -65,7 +67,7 @@ export function layout(sw, sh, out) {
       return { W, H, rect: [0, 0, W, H], crop: [Math.round((sw - cw) / 2), Math.round((sh - ch) / 2), cw, ch] };
     }
     const k = Math.min(W / sw, H / sh), w = ev(sw * k), h = ev(sh * k);
-    return { W, H, rect: [ev((W - w) / 2), ev((H - h) / 2), w, h], crop: [0, 0, sw, sh] };
+    return { W, H, rect: [(W - w) >> 1, (H - h) >> 1, w, h], crop: [0, 0, sw, sh] };
   }
   const k = Math.min(out.maxEdge / Math.max(sw, sh), 4), W = ev(sw * k), H = ev(sh * k);
   return { W, H, rect: [0, 0, W, H], crop: [0, 0, sw, sh] };
@@ -150,9 +152,11 @@ export class Enhancer {
   async aiPass(net, img, rot, out, step) {
     let w = img.width, h = img.height; if (rot % 180) [w, h] = [h, w]; const lay = layout(w, h, out), [, , rw, rh] = lay.rect, src = this.upload(img, rot, lay.crop);
     const k = Math.min(1, rw / 2 / src.w, Math.sqrt(6e5 / (src.w * src.h))), small = this.resize(src, Math.max(8, Math.round(src.w * k)), Math.max(8, Math.round(src.h * k)), false);
-    let big = await net.run(this, small, step); const px = small.w * small.h; this.free(small); big = this.resize(big, rw, rh); const base = this.resize(src, rw, rh); const m = this.run('mix', { T: big, B: base }, { a: base === src || src.w >= rw ? .75 : .92 }, rw, rh); this.free(big, base); return { tex: m, px };
+    let big = await net.run(this, small, step); const px = small.w * small.h; this.free(small); big = this.resize(big, rw, rh); const base = this.resize(src, rw, rh); const m = this.run('mix', { T: big, B: base }, { a: base === src || src.w >= rw ? .75 : .92 }, rw, rh); const lw = Math.max(8, rw >> 4), lh = Math.max(8, rh >> 4), lo = this.resize(m, lw, lh, false), lb = this.resize(base, lw, lh, false), fx = this.run('col', { T: m, A: lo, B: lb }, {}, rw, rh); this.free(big, base, m, lo, lb); return { tex: fx, px };
   }
-  render(img, rot, out, s, lay, pre) {
+  // Bingkai siap dikod: bait I420. Pulangkan null jika saiz tidak sesuai
+  renderYUV(img, rot, out, s, lay) { const { W, H } = lay; if (W % 4 || H % 4) return null; const t = this.render(img, rot, out, s, lay, null, true), y = this.run('yuv', { T: t }, { sz: [W, H] }, W / 4, H * 1.5), d = this.read(y); this.free(t, y); return d; }
+  render(img, rot, out, s, lay, pre, toTex) {
     let w = img.displayWidth || img.width, h = img.displayHeight || img.height; if (rot % 180) [w, h] = [h, w];
     lay ||= layout(w, h, out); const [, , rw, rh] = lay.rect; let t = pre || this.upload(img, rot, lay.crop);
     if (t.w >= rw) t = this.resize(t, rw, rh);
@@ -166,11 +170,11 @@ export class Enhancer {
     }
     t = this.resize(t, rw, rh);
     let b = this.resize(t, Math.max(8, rw >> 5), Math.max(8, rh >> 5), false);
-    if (s) { const f = this.run('fin', { T: t, B: b }, { sharp: s.sharp / 100, face: s.face / 100, con: s.contrast / 100, bri: s.bright / 60, bp: s.bp ?? 0, wp: s.wp ?? 1, gam: s.gam ?? 1, sat: 1 + (s.sat ?? 0) / 100 }, rw, rh); this.free(t); t = f; }
-    const { W, H } = lay; if (this.canvas.width !== W || this.canvas.height !== H) { this.canvas.width = W; this.canvas.height = H; }
+    if (s) { const f = this.run('fin', { T: t, B: b }, { sharp: s.sharp / 100, face: s.face / 100 }, rw, rh); this.free(t); t = f; }
+    const { W, H } = lay; if (!toTex && (this.canvas.width !== W || this.canvas.height !== H)) { this.canvas.width = W; this.canvas.height = H; }
     const ar = (W / H) / (rw / rh), wm = s && out.watermark && this.wm, ww = W * .3, wh = wm ? ww * wm.h / wm.w : 1, m = W * .035;
-    this.run('cmp', { T: t, B: b, W: wm || b }, { rc: lay.rect, sz: [W, H], cover: ar > 1 ? [1, 1 / ar] : [ar, 1], bg: out.fit === 'black' ? 0 : 1, wm: wm ? 1 : 0, wr: [lay.rect[0] + rw - ww - m, lay.rect[1] + rh - wh - m, ww, wh] }, W, H, 0, true);
-    this.free(t, b); return lay;
+    const res = this.run('cmp', { T: t, B: b, W: wm || b }, { rc: lay.rect, sz: [W, H], cover: ar > 1 ? [1, 1 / ar] : [ar, 1], bg: out.fit === 'black' ? 0 : 1, wm: wm ? 1 : 0, wr: [lay.rect[0] + rw - ww - m, lay.rect[1] + rh - wh - m, ww, wh], up: toTex ? 1 : 0 }, W, H, 0, !toTex);
+    this.free(t, b); return toTex ? res : lay;
   }
   toBlob(type, quality) { return this.canvas.convertToBlob ? this.canvas.convertToBlob({ type, quality }) : new Promise(r => this.canvas.toBlob(r, type, quality)); }
   finish() { this.gl.finish(); if (this.gl.isContextLost()) throw new Error('GPU_HILANG'); }

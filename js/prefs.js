@@ -1,6 +1,6 @@
 import { CONFIG, PLANS } from './config.js';
 const mem = {}; const get = k => { try { return localStorage.getItem(k); } catch { return mem[k] ?? null; } }, set = (k, v) => { mem[k] = v; try { localStorage.setItem(k, v); } catch { } };
-const DEF = { onboarded: false, sharp: 55, fit: 'black', fitV: 0, keepOrig: true, wake: true, purge: 0, cloudUrl: '', testPlan: 'premium', token: '', speed: 0, ai: true, aiSpeed: 0, gaya: 'ultra' };
+const DEF = { onboarded: false, sharp: 55, fit: 'black', fitV: 0, keepOrig: true, wake: true, purge: 0, cloudUrl: '', testPlan: 'premium', token: '', speed: 0, ai: true, aiSpeed: 0, gaya: 'kuat' };
 let p = { ...DEF }; try { p = { ...DEF, ...JSON.parse(get('arnia') || '{}') }; } catch { }
 if (!p.fitV) p = { ...p, fit: p.fit === 'blur' ? 'black' : p.fit, fitV: 1 }; // latar kabur bukan lagi lalai
 export const prefs = p, savePrefs = o => { Object.assign(p, o); set('arnia', JSON.stringify(p)); };

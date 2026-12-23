@@ -72,3 +72,4 @@ input[type=range]::-webkit-slider-runnable-track{height:5px;background:linear-gr
 @media(max-width:350px){h1{font-size:34px}.pick b{font-size:24px}}
 .hero .cmp canvas{object-fit:cover}
 body{background:none}
+details summary{min-height:44px;display:flex;align-items:center;color:var(--hi);cursor:pointer}details[open]{gap:12px}
