@@ -47,7 +47,7 @@ a{color:var(--hi)}
 html{background:var(--bg)}
 body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(90% 46% at 88% -4%,#8a4f1f8c,transparent 70%),radial-gradient(80% 44% at -10% 34%,#5a162699,transparent 72%),radial-gradient(110% 46% at 60% 108%,#6b3a187a,transparent 70%),var(--bg)}
 /* kabus di bawah jam/Dynamic Island supaya kandungan tidak bertindih */
-body::after{content:"";position:fixed;top:0;left:0;right:0;height:calc(env(safe-area-inset-top) + 6px);background:linear-gradient(var(--bg) 72%,transparent);z-index:20;pointer-events:none}
+body::after{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:linear-gradient(#0d0809e6,#0d080966);z-index:20;pointer-events:none}
 h1,h2,.big{font-family:var(--serif);font-weight:400}h1{font-size:40px;line-height:1.04;letter-spacing:-.012em;text-wrap:balance}h2{font-size:23px;line-height:1.2}.top h1{font-size:26px}
 h1 em{font-style:italic;color:var(--hi)}
 main{gap:24px}
